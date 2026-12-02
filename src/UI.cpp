@@ -1,0 +1,377 @@
+#include "pch.h"
+#include "Config.h"
+#include "Main.h"
+#include "I18n.h"
+#include "UI.h"
+
+// SKSE Menu Framework 从 V2 起不再以独立 imgui.dll 形式分发，
+// ImGui 已并入 SKSEMenuFramework.dll。因此这里不链接任何导入库，
+// 全部通过 GetProcAddress 动态解析，缺少菜单框架时静默跳过。
+namespace LegSeatFix
+{
+	namespace
+	{
+		using RenderFn		   = void(__stdcall*)();
+		using AddSectionItemFn = void(__cdecl*)(const char*, RenderFn);
+
+		// ImGui 的 C 导出（ig 前缀），实参均为值/指针，调用约定 __cdecl
+		using IgCheckboxFn	   = bool(__cdecl*)(const char*, bool*);
+		using IgTextFn		   = void(__cdecl*)(const char*, ...);
+		using IgTextDisabledFn = void(__cdecl*)(const char*, ...);
+		using IgSeparatorFn	   = void(__cdecl*)(float);
+		using IgSliderFloatFn  = bool(__cdecl*)(const char*, float*, float, float, const char*, int);
+		// 下拉框：注意必须是 _arr 版本。
+		// igCombo_Str 收的是"\0 分隔的单个字符串"，传指针数组会被当成字符数据读出乱码；
+		// igCombo_Str_arr 才是 (label, int*, const char* const items[], count, popup_height)。
+		using IgComboStrFn	   = bool(__cdecl*)(const char*, int*, const char* const*, int, int);
+		using IgPushItemWidthFn = void(__cdecl*)(float);
+		using IgPopItemWidthFn	= void(__cdecl*)();
+		// 只取字号（float 返回值，ABI 简单）。不用 igCalcTextSize：
+		// 它的导出是带隐藏返回缓冲区的包装，按 ImVec2 返回值调用会拿到垃圾宽度。
+		using IgGetFontSizeFn	= float(__cdecl*)();
+		using IgGetFrameHeightFn = float(__cdecl*)();
+		// 当前字体对象（ImFont*）。只在 Render 回调内有效。
+		using IgGetFontFn = void*(__cdecl*)();
+		// ImWchar 为 16 位；返回 nullptr 表示该字体确实没有这个字形
+		// 单字符前进宽度（像素）；缺字返回负数
+		using FontCharAdvanceFn = float(__cdecl*)(const void*, unsigned short);
+
+		struct Api
+		{
+			IgCheckboxFn	  Checkbox{ nullptr };
+			IgTextFn		  Text{ nullptr };
+			IgTextDisabledFn  TextDisabled{ nullptr };
+			IgSeparatorFn	  Separator{ nullptr };
+			IgSliderFloatFn	  SliderFloat{ nullptr };
+			IgComboStrFn	  ComboStr{ nullptr };
+			IgPushItemWidthFn PushItemWidth{ nullptr };
+			IgPopItemWidthFn  PopItemWidth{ nullptr };
+			IgGetFontSizeFn	  GetFontSize{ nullptr };
+			IgGetFrameHeightFn FrameHeight{ nullptr };
+			IgGetFontFn		  GetFont{ nullptr };
+			FontCharAdvanceFn CharAdvance{ nullptr };
+		};
+
+		Api				 g_api{};
+		AddSectionItemFn g_addSectionItem{ nullptr };
+		void*			 g_font{ nullptr };	  // 本帧字体，Render 开头刷新
+
+		// 补偿下限常量定义在 Config.h（kMinCompensation），菜单与 ini 共用
+
+		void SaveConfig()
+		{
+			const auto& cfg = Config::GetSingleton();
+			const char* p = cfg.GetIniPath().c_str();
+
+			WritePrivateProfileStringA("General", "bEnabled", cfg.enabled ? "1" : "0", p);
+			WritePrivateProfileStringA("General", "bApplyWhileRiding", cfg.applyWhileRiding ? "1" : "0", p);
+			WritePrivateProfileStringA("General", "sLanguage", cfg.language.c_str(), p);
+
+			char buf[32]{};
+			std::snprintf(buf, sizeof(buf), "%d", CompensationToDial(cfg.compensation));
+			WritePrivateProfileStringA("General", "iCompensation", buf, p);
+		}
+
+		// 统一用 "%s" 转发，避免译文里出现 % 时被当成格式符
+		void Txt(const char* a_text)
+		{
+			if (g_api.Text) {
+				g_api.Text("%s", a_text);
+			}
+		}
+
+		void TxtDim(const char* a_text)
+		{
+			if (g_api.TextDisabled) {
+				g_api.TextDisabled("%s", a_text);
+			}
+		}
+
+		void Sep()
+		{
+			if (g_api.Separator) {
+				g_api.Separator(0.0f);
+			}
+		}
+
+		// 切换界面语言：写入 sLanguage 并立即生效（菜单下一帧即换语言）
+		void ApplyLanguage(int a_index)
+		{
+			if (a_index < 0 || a_index >= I18n::kLanguageCount) {
+				return;
+			}
+			auto& cfg = Config::GetSingleton();
+			cfg.language = I18n::kLanguageCodes[a_index];
+			I18n::Init(cfg.language);
+			SaveConfig();
+		}
+
+		float CurrentFontSize()
+		{
+			float fontSize = 0.0f;
+			if (g_api.GetFontSize) {
+				fontSize = g_api.GetFontSize();
+			}
+			if (!(fontSize > 1.0f)) {	  // 也挡住 NaN / 0
+				fontSize = 13.0f;		  // 框架未导出字号时的 ImGui 默认值
+			}
+			return fontSize;
+		}
+
+		// 解码一个 UTF-8 码点，返回下一个字节位置
+		const unsigned char* Utf8Decode(const unsigned char* a_p, unsigned int& a_cp)
+		{
+			const unsigned char c = *a_p;
+			if (c < 0x80) {
+				a_cp = c;
+				return a_p + 1;
+			}
+
+			int			 extra = 0;
+			unsigned int cp = 0;
+			if ((c & 0xE0) == 0xC0) {
+				cp = c & 0x1F;
+				extra = 1;
+			} else if ((c & 0xF0) == 0xE0) {
+				cp = c & 0x0F;
+				extra = 2;
+			} else if ((c & 0xF8) == 0xF0) {
+				cp = c & 0x07;
+				extra = 3;
+			} else {
+				a_cp = 0xFFFD;
+				return a_p + 1;
+			}
+
+			for (int i = 1; i <= extra; ++i) {
+				if ((a_p[i] & 0xC0) != 0x80) {
+					a_cp = 0xFFFD;
+					return a_p + i;
+				}
+				cp = (cp << 6) | (a_p[i] & 0x3F);
+			}
+			a_cp = cp;
+			return a_p + 1 + extra;
+		}
+
+		// 该码点是否占双倍字宽（CJK / 假名 / 韩文 / 全角）
+		bool IsWideCodepoint(unsigned int a_cp)
+		{
+			return (a_cp >= 0x1100 && a_cp <= 0x115F) ||
+				   (a_cp >= 0x2E80 && a_cp <= 0xA4CF) ||
+				   (a_cp >= 0xAC00 && a_cp <= 0xD7A3) ||
+				   (a_cp >= 0xF900 && a_cp <= 0xFAFF) ||
+				   (a_cp >= 0xFF00 && a_cp <= 0xFF60);
+		}
+
+		// 文本像素宽度：优先取字体真实前进宽度，取不到时按字号估算
+		float TextWidthPx(const char* a_text, float a_fontSize)
+		{
+			float		width = 0.0f;
+			const auto* p = reinterpret_cast<const unsigned char*>(a_text);
+			while (p && *p) {
+				unsigned int cp = 0;
+				p = Utf8Decode(p, cp);
+
+				float advance = -1.0f;
+				if (g_font && g_api.CharAdvance && cp <= 0xFFFF) {
+					advance = g_api.CharAdvance(g_font, static_cast<unsigned short>(cp));
+				}
+				if (!(advance > 0.0f)) {	  // 缺字或拿不到度量
+					advance = IsWideCodepoint(cp) ? a_fontSize : a_fontSize * 0.55f;
+				}
+				width += advance;
+			}
+			return width;
+		}
+
+		// 语言下拉框宽度：按实际最长的一项定宽，不占满整行。
+		float LanguageComboWidth()
+		{
+			const float		   fontSize = CurrentFontSize();
+			const char* const* names = I18n::NativeNames();
+
+			float maxText = 0.0f;
+			for (int i = 0; i < I18n::kLanguageCount; ++i) {
+				maxText = std::max(maxText, TextWidthPx(names[i], fontSize));
+			}
+
+			// 右侧下拉箭头约占一个行高，再留一点内边距
+			float chrome = g_api.FrameHeight ? g_api.FrameHeight() : 0.0f;
+			if (!(chrome > 0.0f)) {
+				chrome = fontSize * 1.4f;
+			}
+			return std::clamp(maxText + chrome + fontSize * 0.5f, 110.0f, 360.0f);
+		}
+
+		// 把译文里的 {n} 替换成百分比数字。刻意不走 printf：
+		// 译文是纯数据，一旦有人写出未转义的 %s，snprintf 会去栈上取参数直接崩。
+		void ExpandPercentToken(const char* a_fmt, int a_percent, char* a_out, std::size_t a_outSize)
+		{
+			if (!a_out || a_outSize == 0) {
+				return;
+			}
+			char num[8]{};
+			std::snprintf(num, sizeof(num), "%d", a_percent);	// 这里只有数字，无外部格式串
+
+			std::size_t w = 0;
+			for (std::size_t i = 0; a_fmt[i] != '\0';) {
+				if (std::strncmp(a_fmt + i, "{n}", 3) == 0) {
+					for (const char* p = num; *p != '\0' && w + 1 < a_outSize; ++p) {
+						a_out[w++] = *p;
+					}
+					i += 3;
+				} else if (w + 1 < a_outSize) {
+					a_out[w++] = a_fmt[i++];
+				} else {
+					break;	// 缓冲区不够就截断，不越界
+				}
+			}
+			a_out[w] = '\0';
+		}
+
+		void __stdcall Render()
+		{
+			if (!g_api.Text) {
+				return;
+			}
+
+			g_font = g_api.GetFont ? g_api.GetFont() : nullptr;
+
+			const auto& t = I18n::Get();
+			auto&		cfg = Config::GetSingleton();
+
+			static const std::string kTitle = std::string("LegSeatFix ") + kVersionString;
+			Txt(kTitle.c_str());
+			Sep();
+			TxtDim(t.desc1);
+			TxtDim(t.desc2);
+			Sep();
+
+			if (g_api.Checkbox && g_api.Checkbox(t.enabled, &cfg.enabled)) {
+				SaveConfig();
+				if (!cfg.enabled) {
+					// 关闭时把已修改的节点还回去。
+					// 这里只投递请求，真正的写骨骼交给主线程 Poll 执行：
+					// 菜单回调不一定运行在游戏主线程，直接改骨骼会与动画更新竞争。
+					RequestRestore();
+				}
+			}
+
+			// 总开关与补偿强度是两个独立功能，用分割线分开
+			Sep();
+
+			// 标签单独占一行、滑块整行铺满。
+			// ImGui 的 SliderFloat 会把标签画在控件右侧，铺满宽度时标签被挤到面板边缘，
+			// 数值又浮在轨道中间，视觉上像错位；改用隐藏标签（##）即可避免。
+			Txt(t.compensation);
+			if (g_api.SliderFloat) {
+				// 刻度 0-100 与 ini 的 iCompensation 完全一致，映射由 Config.h 的两个纯函数负责
+				float dial = static_cast<float>(CompensationToDial(cfg.compensation));
+				if (g_api.SliderFloat("##compensation", &dial, 0.0f, 100.0f, "%.0f", 0)) {
+					cfg.compensation = DialToCompensation(static_cast<int>(dial + 0.5f));
+					SaveConfig();
+				}
+			}
+			TxtDim(t.compFull);
+			// compMin 里的百分比按 kMinCompensation 现算：调下限时不用再同步 18 种译文
+			char minBuf[192]{};
+			ExpandPercentToken(t.compMin, static_cast<int>(kMinCompensation * 100.0f + 0.5f), minBuf, sizeof(minBuf));
+			TxtDim(minBuf);
+			TxtDim(t.compHint);
+			Sep();
+
+			if (g_api.Checkbox && g_api.Checkbox(t.riding, &cfg.applyWhileRiding)) {
+				SaveConfig();
+				if (!cfg.applyWhileRiding) {
+					// 只有确实在马背上时才需要还原——此时的补偿是由"骑乘"条件触发的。
+					// 坐在椅子上关掉本开关若也还原，会看到腿长弹回原值再被重新补偿，表现为闪一下。
+					if (auto* player = RE::PlayerCharacter::GetSingleton(); player && player->IsOnMount()) {
+						RequestRestore();
+					}
+				}
+			}
+			TxtDim(t.ridingHint1);
+			TxtDim(t.ridingHint2);
+			Sep();
+
+			// 界面语言：下拉框，默认 Auto（跟随系统）
+			Txt(t.languageLabel);
+			if (g_api.ComboStr) {
+				int idx = I18n::IndexForSetting(cfg.language);
+				if (g_api.PushItemWidth) {
+					g_api.PushItemWidth(LanguageComboWidth());	   // 只留够最长语言名的宽度
+				}
+				// 语言数超过 12 项时让列表滚动，避免弹出层超出面板
+				const int popupHeight = std::min(I18n::kLanguageCount, 12);
+				if (g_api.ComboStr("##language", &idx, I18n::NativeNames(), I18n::kLanguageCount, popupHeight)) {
+					ApplyLanguage(idx);
+				}
+				if (g_api.PopItemWidth) {
+					g_api.PopItemWidth();
+				}
+			}
+			Sep();
+
+			// 诊断模式刻意不放进菜单：普通用户误勾后会以为插件失效。
+			// 仅保留 ini 键 bDiagnosticOnly，供排障时手动开启。
+			TxtDim(t.changes);
+			TxtDim(t.seeLog);
+		}
+
+		template <class T>
+		bool Resolve(HMODULE a_mod, const char* a_name, T& a_out)
+		{
+			a_out = reinterpret_cast<T>(GetProcAddress(a_mod, a_name));
+			return a_out != nullptr;
+		}
+	}
+
+	void InstallUI()
+	{
+		auto& cfg = Config::GetSingleton();
+
+		const auto lang = I18n::Init(cfg.language);
+		SKSE::log::info("ui language: {} (sLanguage={}, system langid=0x{:04X})",
+			I18n::LangCode(lang), cfg.language, GetUserDefaultUILanguage());
+
+		HMODULE mod = GetModuleHandleA("SKSEMenuFramework.dll");
+		if (!mod) {
+			// 未安装菜单框架：不注册菜单，核心功能照常工作
+			SKSE::log::info("SKSE Menu Framework not loaded, menu skipped");
+			return;
+		}
+
+		int missing = 0;
+		missing += Resolve(mod, "AddSectionItem", g_addSectionItem) ? 0 : 1;
+		missing += Resolve(mod, "igCheckbox", g_api.Checkbox) ? 0 : 1;
+		missing += Resolve(mod, "igText", g_api.Text) ? 0 : 1;
+		missing += Resolve(mod, "igTextDisabled", g_api.TextDisabled) ? 0 : 1;
+		missing += Resolve(mod, "igSeparator", g_api.Separator) ? 0 : 1;
+
+		if (missing > 0) {
+			SKSE::log::warn("SKSE Menu Framework present but {} symbol(s) missing, menu skipped", missing);
+			return;
+		}
+
+		// 滑块与按钮是可选控件：缺失时菜单照常注册，只是少对应控件
+		if (!Resolve(mod, "igSliderFloat", g_api.SliderFloat)) {
+			SKSE::log::warn("igSliderFloat not exported; compensation slider disabled");
+		}
+		if (!Resolve(mod, "igCombo_Str_arr", g_api.ComboStr)) {
+			SKSE::log::warn("igCombo_Str_arr not exported; language switch disabled");
+		}
+		Resolve(mod, "igPushItemWidth", g_api.PushItemWidth);
+		Resolve(mod, "igPopItemWidth", g_api.PopItemWidth);
+		// 字体度量：缺失时只影响下拉框宽度（退回按字号估算），不影响核心功能
+		if (!Resolve(mod, "igGetFontSize", g_api.GetFontSize) ||
+			!Resolve(mod, "igGetFrameHeight", g_api.FrameHeight) ||
+			!Resolve(mod, "igGetFont", g_api.GetFont) ||
+			!Resolve(mod, "ImFont_GetCharAdvance", g_api.CharAdvance)) {
+			SKSE::log::warn("font measurement symbols incomplete; combo width falls back to estimate");
+		}
+
+		g_addSectionItem("LegSeatFix/General", &Render);
+		SKSE::log::info("menu registered under LegSeatFix/General");
+	}
+}

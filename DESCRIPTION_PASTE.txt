@@ -1,0 +1,58 @@
+Make your character sit properly without giving up the long legs.
+
+THE PROBLEM
+
+Long-leg presets get their look by shifting the CME body, calf and thigh
+bones upward by a few units (typically 1 to 6.5). Standing, that reads as
+longer legs. Sitting, the game seats you by your leg length, so the stretched
+legs push the pelvis up and you end up hovering above the chair with your
+feet in the floor.
+
+WHAT THIS DOES
+
+It cancels that offset only while you are seated, and puts it back when you
+stand. Standing proportions are untouched.
+
+No ESP, no scripts, no records, nothing written into your save.
+
+TUNING
+
+One slider, 0-100. 100 cancels the offset fully. Lower it if the buttocks
+sink into the seat, raise it if a gap remains. The slider never goes below
+60% cancellation - if you need less than that, disable the plugin instead.
+
+Optional: with SKSE Menu Framework installed, the same controls appear under
+LegSeatFix in the Mod Control Panel. The menu is not required - without it
+the plugin works and the ini is the only control.
+
+REQUIREMENTS
+
+SKSE64 and Address Library, plus a skeleton that includes the CME nodes.
+XPMSSE ships them. CBBE 3BA is a body mesh, not a skeleton, and requires
+XPMSSE itself.
+
+RaceMenu is where these presets come from, but the plugin never calls it and
+never reads preset files, so ECE presets are corrected the same way.
+
+WORKS ALONGSIDE
+
+Mu Joint Fix - it backs off on furniture, this fills exactly that gap.
+Heels Fix - different layer, it moves the root through HH_OFFSET.
+Furniture User Size Fix - actor scale, not bones.
+OAR animation packs - unrelated.
+
+SCOPE
+
+Any furniture the game counts as sitting: chairs, benches, thrones, and also
+anvils, grindstones and enchanting tables. Beds use a separate sleep state.
+
+LIMITS
+
+Player only. NPC bodies are assigned through BodySlide presets, which carry
+mesh morphs rather than bone transforms, so the problem this plugin corrects
+generally does not exist on them.
+
+Verified on Skyrim AE 1.6.1170. The build uses Address Library, so it should
+load on other 1.5.97 / 1.6.x runtimes, but those have not been tested.
+
+Source code is in the optional files. GPL-3.0-or-later.
