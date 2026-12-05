@@ -21,7 +21,7 @@ namespace LongLegSeatedFix
 	inline constexpr int		 kVersionPatch	= LONGLEGSEATEDFIX_VERSION_PATCH;
 	inline constexpr const char* kVersionString = LONGLEGSEATEDFIX_VERSION_STRING;
 
-	// ini 与滑块统一使用 0-100 的刻度：0 = 只抵消 60%（坐得最高），100 = 完全抵消（坐得最低）
+	// ini 与滑块统一使用 0-100 的刻度：0 = 完全不抵消，100 = 完全抵消（坐得最低）
 	inline float DialToCompensation(int a_dial)
 	{
 		const int clamped = std::clamp(a_dial, 0, 100);

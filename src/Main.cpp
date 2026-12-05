@@ -343,6 +343,7 @@ namespace LongLegSeatedFix
 			static float		  s_spineOrig[2]{ 0.0f, 0.0f };
 			static bool			  s_sampled[2]{ false, false };
 			static bool			  s_applied[2]{ false, false };
+			static bool			  s_diagLogged[2]{ false, false };
 			static RE::NiAVObject* s_root[2]{ nullptr, nullptr };
 			static RE::NiAVObject* s_spineNode[2]{ nullptr, nullptr };
 			static RE::NiAVObject* s_bodyNode[2]{ nullptr, nullptr };
@@ -364,6 +365,7 @@ namespace LongLegSeatedFix
 					s_bodyNode[i] = nullptr;
 					s_sampled[i] = false;
 					s_applied[i] = false;
+					s_diagLogged[i] = false;
 				}
 
 				if (!s_spineNode[i]) {
@@ -382,6 +384,7 @@ namespace LongLegSeatedFix
 					}
 					// 起身后作废采样：下次坐下那一刻节点必定是站立态，是唯一可靠的观测点
 					s_sampled[i] = false;
+					s_diagLogged[i] = false;
 					continue;
 				}
 
@@ -398,8 +401,16 @@ namespace LongLegSeatedFix
 				const bool	on = a_cfg.enabled && a_cfg.compensateLowerBody && a_cfg.spineLift;
 				const float drop = s_bodyOrig[i] * a_cfg.compensation;
 				const float lift = drop * (static_cast<float>(a_cfg.spineLiftPercent) / 100.0f);
+				const bool	shouldApply = on && std::abs(lift) > a_cfg.minOffset;
 
-				if (on && std::abs(lift) > a_cfg.minOffset) {
+				if (shouldApply && a_cfg.diagnosticOnly) {
+					// 诊断模式只打日志，不真的写，也不置 s_applied（没写过就无需还原）
+					if (!s_diagLogged[i]) {
+						s_diagLogged[i] = true;
+						SKSE::log::info("[DIAG] spine lift requested: fp={} {:.4f} -> {:.4f}",
+							firstPerson, s_spineOrig[i], s_spineOrig[i] + lift);
+					}
+				} else if (shouldApply) {
 					spine->local.translate.z = s_spineOrig[i] + lift;
 					s_applied[i] = true;
 				} else if (s_applied[i]) {
@@ -632,11 +643,12 @@ namespace LongLegSeatedFix
 					return;
 			}
 
+			// 状态转换日志：用来观察 kWaitingForSitAnim 窗口有多长，以及补偿在哪个阶段生效。
+			// 坐姿判定已在节流前算出（sittingNow），这里复用同一份，避免两处表达式将来改歪。
 			auto* state = a_player->AsActorState();
 			if (!state) {
 				return;
 			}
-			// 状态转换日志：用来观察 kWaitingForSitAnim 窗口有多长，以及补偿在哪个阶段生效
 			const auto sitState = state->GetSitSleepState();
 			if (sitState != g_lastSitState) {
 				SKSE::log::info("sit state: {} -> {}", SitStateName(g_lastSitState), SitStateName(sitState));
@@ -649,10 +661,7 @@ namespace LongLegSeatedFix
 			//
 			// 刻意不包含 kWantToSit：那个阶段角色可能还在走向椅子，提前补偿会让走路时腿是短的。
 			// kRidingMount 与 kIsSitting 同值，仍然用 IsOnMount() 排除。
-			using S = RE::SIT_SLEEP_STATE;
-			const bool animStarting = (sitState == S::kWaitingForSitAnim);
-			const bool sitting = (animStarting || state->IsSitting()) &&
-				(cfg.applyWhileRiding || !a_player->IsOnMount());
+			const bool sitting = sittingNow;
 			const bool was = g_wasSitting;
 
 			// 刚坐下、或坐着时 3D 被重建：都要重新采样并归零
