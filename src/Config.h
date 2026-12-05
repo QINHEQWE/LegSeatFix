@@ -108,7 +108,7 @@ namespace LongLegSeatedFix
 
 			// 上半身后仰角度：用倾角补回一部分高度差，从而少拉腰
 			wchar_t pitchBuf[32]{};
-			GetPrivateProfileStringW(L"General", L"fSpinePitchDegrees", L"4.5", pitchBuf, static_cast<DWORD>(std::size(pitchBuf)), p);
+			GetPrivateProfileStringW(L"General", L"fSpinePitchDegrees", L"4.0", pitchBuf, static_cast<DWORD>(std::size(pitchBuf)), p);
 			float pitchValue = std::clamp(static_cast<float>(std::wcstod(pitchBuf, nullptr)), -kMaxSpinePitch, kMaxSpinePitch);
 			if (!std::isfinite(pitchValue)) {
 				pitchValue = 0.0f;
@@ -158,7 +158,7 @@ namespace LongLegSeatedFix
 		std::atomic<bool>		  spineLift{ false };			// 上半身抬升（会拉长腰）
 		std::atomic<bool>		  spinePitch{ true };			// 上半身后仰（不改变骨骼长度）
 		std::atomic<int>		  spineLiftPercent{ 0 };		// 骨盆下降量里由上半身承担的比例
-		std::atomic<float>		  spinePitchDegrees{ 4.5f };	// 正数后仰，负数前倾
+		std::atomic<float>		  spinePitchDegrees{ 4.0f };	// 正数后仰，负数前倾
 		std::atomic<std::int64_t> checkIntervalMs{ 150 };
 		std::atomic<std::int64_t> reapplyIntervalMs{ 100 };
 		std::atomic<float>		  minOffset{ 0.10f };

@@ -17,7 +17,7 @@ The leg slider runs 0-100: 100 cancels the offset fully, 0 leaves it alone.
 Lower it if the buttocks sink into the seat; raise it if a gap remains.
 
 An optional upper-body correction handles the torso clipping that lowering
-the pelvis can cause. Lean (default on, 4.5 degrees) rotates the spine back
+the pelvis can cause. Lean (default on, 4.0 degrees) rotates the spine back
 without changing bone length. Lift (default off) raises the spine by a
 percentage of the pelvis drop; it restores torso height but stretches the
 waist.

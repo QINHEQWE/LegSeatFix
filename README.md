@@ -52,7 +52,7 @@ The character keeps the preset's proportions while standing, and at full compens
 
 Lowering the pelvis can pull the torso into tables. Two independent corrections are available in addition to the leg compensation:
 
-- **Lean** (`bSpinePitch`, default on, 4.5°): rotates `CME Spine` back while seated. It changes no bone length, so the waist keeps its shape.
+- **Lean** (`bSpinePitch`, default on, 4.0°): rotates `CME Spine` back while seated. It changes no bone length, so the waist keeps its shape.
 - **Lift** (`bSpineLift`, default off): raises `CME Spine` by a percentage (`iSpineLiftPercent`) of the pelvis drop. It restores torso height but stretches the waist, which is why it is off by default.
 
 Both are applied only while seated and are restored on standing. Their baseline is the last standing pose, sampled continuously while standing; if the 3D tree is rebuilt while seated, the upper-body correction pauses until the next sit instead of treating a seated pose as the original. They are exposed in the menu when the SKSE Menu Framework is present.
@@ -126,7 +126,7 @@ bSpineLift = 0
 iSpineLiftPercent = 0
 ; lean the torso back while seated (no bone length change)
 bSpinePitch = 1
-fSpinePitchDegrees = 4.5
+fSpinePitchDegrees = 4.0
 
 ; auto = follow Windows language; or en/zhs/zht/ja/ko/de/fr/it/es/pl/ru/ptbr/pt/hu/tr/uk/ar
 sLanguage = auto
