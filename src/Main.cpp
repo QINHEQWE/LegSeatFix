@@ -28,10 +28,6 @@ namespace LegSeatFix
 			// 骨盆被 CME Body 压低多少，上半身就要抬高多少，否则上半身跟着下沉、
 			// 坐桌前会穿进桌面。代价是腰被拉长同样的量（约 4 单位 ≈ 6cm）。
 			bool			isSpine{ false };
-			// 脊椎的原始旋转矩阵：后仰是"在原姿势上叠加一个倾角"，
-			// 起身时必须还原成这个矩阵，否则会把预设/动画的姿势覆盖掉。
-			RE::NiMatrix3	originalRotate{};
-			bool			rotateSampled{ false };
 		};
 
 		std::vector<TrackedNode> g_nodes{};
@@ -297,22 +293,46 @@ namespace LegSeatFix
 			return m;
 		}
 
-		// 把后仰角叠加到脊椎的原始旋转上。
-		// 必须基于 originalRotate 而不是当前值：每帧在上一帧结果上再乘会越转越多。
-		void ApplySpinePitch(RE::NiAVObject* a_node, TrackedNode& a_n, const Config& a_cfg)
+		// 脊椎后仰完全独立于补偿流程：
+		// 旋转不依赖采样基准，也不该被 conflict 检测踢出——日志证实过，
+		// 基准被改成 0 时脊椎会因"z≠originalZ"被误判外部写入，导致后仰永久失效。
+		// 这里直接按节点名找节点，只读节点指针，不碰任何 g_nodes 状态。
+		void ApplySpinePitchStandalone(RE::PlayerCharacter* a_player, const Config& a_cfg)
 		{
-			if (!a_n.isSpine) {
-				return;
+			for (int i = 0; i < 2; ++i) {
+				const bool firstPerson = (i == 1);
+				auto* root = a_player->Get3D(firstPerson);
+				if (!root && firstPerson) {
+					root = a_player->Get3D(false);
+				}
+				if (!root) {
+					continue;
+				}
+				auto* node = root->GetObjectByName(RE::BSFixedString("CME Spine [Spn0]"));
+				if (!node) {
+					continue;
+				}
+
+				// 每个节点一个原始旋转缓存，和 g_nodes 里的 TrackedNode 无关
+				static RE::NiMatrix3 s_original[2]{};
+				static bool		   s_sampled[2]{ false };
+				static bool		   s_applied[2]{ false };
+
+				if (!s_sampled[i]) {
+					s_original[i] = node->local.rotate;
+					s_sampled[i] = true;
+				}
+
+				if (a_cfg.enabled && a_cfg.spinePitch && !a_cfg.diagnosticOnly &&
+					std::abs(a_cfg.spinePitchDegrees) >= 0.05f) {
+					node->local.rotate = s_original[i] * PitchMatrix(a_cfg.spinePitchDegrees);
+					s_applied[i] = true;
+				} else if (s_applied[i]) {
+					// 关掉开关、关掉总开关、或角度归零：立刻还原，不等起身
+					node->local.rotate = s_original[i];
+					s_applied[i] = false;
+				}
 			}
-			if (!a_n.rotateSampled) {
-				a_n.originalRotate = a_node->local.rotate;
-				a_n.rotateSampled = true;
-			}
-			if (std::abs(a_cfg.spinePitchDegrees) < 0.05f) {
-				a_node->local.rotate = a_n.originalRotate;
-				return;
-			}
-			a_node->local.rotate = a_n.originalRotate * PitchMatrix(a_cfg.spinePitchDegrees);
 		}
 
 		void ApplyCompensation(RE::PlayerCharacter* a_player)
@@ -351,21 +371,11 @@ namespace LegSeatFix
 				// 而不是 NPC Spine —— 后者被坐姿动画每帧重算，写进去 170ms 就被冲掉。
 				float target = 0.0f;
 				if (n.isSpine) {
-					// 抬升和后仰是两个独立功能，谁开谁生效。
-					const bool doLift  = cfg.spineLift;
-					const bool doPitch = cfg.spinePitch;
-					if (!doLift && !doPitch) {
+					// 抬升：把骨盆下降的量按比例加回去。
+					// 后仰已经移到 ApplySpinePitchStandalone，不在这里处理——
+					// 它不该受 conflict / sampled 这些补偿状态影响。
+					if (!cfg.spineLift) {
 						continue;
-					}
-					if (doPitch && !cfg.diagnosticOnly) {
-						ApplySpinePitch(node, n, cfg);
-					} else if (!doPitch && n.rotateSampled) {
-						// 坐着时关掉后仰：立刻把旋转还原，不用等起身
-						node->local.rotate = n.originalRotate;
-						n.rotateSampled = false;
-					}
-					if (!doLift) {
-						continue;	// 只做旋转，不动位移
 					}
 					const float drop = n.firstPerson ? drop1P : drop3P;
 					const float lift = drop * (static_cast<float>(cfg.spineLiftPercent) / 100.0f);
@@ -434,10 +444,6 @@ namespace LegSeatFix
 				// 之后的站立动画会重新接管这个节点。
 				if (n.isSpine) {
 					node->local.translate.z = n.originalZ;
-					if (n.rotateSampled) {
-						node->local.rotate = n.originalRotate;
-						n.rotateSampled = false;
-					}
 					continue;
 				}
 
@@ -541,6 +547,11 @@ namespace LegSeatFix
 			const auto now = std::chrono::steady_clock::now();
 			// 菜单刚改过设置：跳过本次节流，让改动立刻反映到骨骼上
 			const bool forced = g_pendingReapply.exchange(false);
+
+			// 后仰独立处理：每帧都跑，不受节流/坐姿/conflict 影响。
+			// 这样菜单拖角度或关总开关时下一帧就生效。
+			ApplySpinePitchStandalone(a_player, cfg);
+
 			if (!forced && now - g_lastCheck < std::chrono::milliseconds(cfg.checkIntervalMs)) {
 				return;
 			}
