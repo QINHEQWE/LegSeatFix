@@ -109,6 +109,21 @@ cmake --build build-ninja
 Output: `build\Release\LongLegSeatedFix.dll` (Visual Studio) or
 `build-ninja\LongLegSeatedFix.dll` (Ninja).
 
+## Tests
+
+Pure tuning math lives in `src/Tuning.h` with no SKSE/CommonLib dependency, so it
+can be tested on the host. The option is OFF by default; it is not part of the
+released DLL:
+
+```bat
+cmake -S . -B build -DBUILD_PLUGIN_TESTS=ON
+cmake --build build --config Release --target LongLegSeatedFixTests
+ctest --test-dir build -C Release
+```
+
+The tests cover the dial<->compensation endpoints and round-trip, `TargetZ`
+including negative offsets, interval clamping, and the pitch cos/sin values.
+
 ## Verifying the artifact
 
 ```bat
