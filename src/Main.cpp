@@ -254,30 +254,6 @@ namespace LegSeatFix
 		static_assert(TargetZ(5.0f, 0.0f) == 5.0f, "零补偿必须保持原值");
 		static_assert(TargetZ(6.5f, kMinCompensation) > 0.0f, "低于下限时仍应保留部分偏移");
 
-		// 骨盆下降量：CME Body 从原值降到目标值，差值就是整个上半身跟着下沉的量。
-		// 按第一/第三人称分别取，因为两棵树的节点是独立的。
-		float PelvisDrop(bool a_firstPerson, float a_compensation)
-		{
-			// 下半身补偿关掉时骨盆不会下降，上半身自然也不需要抬——否则会把身体整个顶高
-			if (!Config::GetSingleton().compensateLowerBody) {
-				return 0.0f;
-			}
-			for (const auto& n : g_nodes) {
-				if (n.isSpine || n.duplicateOf3P || !n.sampled) {
-					continue;
-				}
-				if (n.firstPerson != a_firstPerson) {
-					continue;
-				}
-				// 只认骨盆那一条：小腿/大腿的补偿不改变骨盆高度
-				if (n.name.rfind("CME Body", 0) != 0) {
-					continue;
-				}
-				return n.originalZ - TargetZ(n.originalZ, a_compensation);
-			}
-			return 0.0f;
-		}
-
 		// 绕 X 轴俯仰。正数在本地坐标系里让上半身向后倒，负数是前倾。
 		RE::NiMatrix3 PitchMatrix(float a_degrees)
 		{
@@ -335,13 +311,74 @@ namespace LegSeatFix
 			}
 		}
 
+		// 抬升同样独立于补偿流程：
+		// 它需要"骨盆下降量"，而这个量来自 CME Body 的站立值。
+		// 如果继续读 g_nodes 里的 originalZ，就会被基准污染/conflict 标记连带拖垮
+		// （日志实测：conflicted 之后抬升彻底不写）。这里自己采样、自己写。
+		void ApplySpineLiftStandalone(RE::PlayerCharacter* a_player, const Config& a_cfg, bool a_sitting)
+		{
+			static float		  s_bodyOrig[2]{ 0.0f, 0.0f };
+			static float		  s_spineOrig[2]{ 0.0f, 0.0f };
+			static bool			  s_sampled[2]{ false, false };
+			static bool			  s_applied[2]{ false, false };
+			static RE::NiAVObject* s_root[2]{ nullptr, nullptr };
+
+			for (int i = 0; i < 2; ++i) {
+				const bool firstPerson = (i == 1);
+				auto*	   root = a_player->Get3D(firstPerson);
+				if (!root && firstPerson) {
+					root = a_player->Get3D(false);
+				}
+				if (!root) {
+					continue;
+				}
+
+				// 3D 树换了（重建/换装）：旧基准作废，下次坐下重新采
+				if (s_root[i] != root) {
+					s_root[i] = root;
+					s_sampled[i] = false;
+					s_applied[i] = false;
+				}
+
+				auto* spine = root->GetObjectByName(RE::BSFixedString("CME Spine [Spn0]"));
+				if (!spine) {
+					continue;
+				}
+
+				if (!a_sitting) {
+					if (s_applied[i]) {
+						spine->local.translate.z = s_spineOrig[i];
+						s_applied[i] = false;
+					}
+					// 起身后作废采样：下次坐下那一刻节点必定是站立态，是唯一可靠的观测点
+					s_sampled[i] = false;
+					continue;
+				}
+
+				if (!s_sampled[i]) {
+					auto* body = root->GetObjectByName(RE::BSFixedString("CME Body [Body]"));
+					s_spineOrig[i] = spine->local.translate.z;
+					s_bodyOrig[i] = body ? body->local.translate.z : 0.0f;
+					s_sampled[i] = true;
+				}
+
+				const bool	on = a_cfg.enabled && a_cfg.compensateLowerBody && a_cfg.spineLift;
+				const float drop = s_bodyOrig[i] * a_cfg.compensation;
+				const float lift = drop * (static_cast<float>(a_cfg.spineLiftPercent) / 100.0f);
+
+				if (on && std::abs(lift) > a_cfg.minOffset) {
+					spine->local.translate.z = s_spineOrig[i] + lift;
+					s_applied[i] = true;
+				} else if (s_applied[i]) {
+					spine->local.translate.z = s_spineOrig[i];
+					s_applied[i] = false;
+				}
+			}
+		}
+
 		void ApplyCompensation(RE::PlayerCharacter* a_player)
 		{
 			const auto& cfg = Config::GetSingleton();
-			// 先算好两棵树的骨盆下降量，循环里直接用，避免每条脊椎都重扫一遍
-			const float drop3P = PelvisDrop(false, cfg.compensation);
-			const float drop1P = PelvisDrop(true, cfg.compensation);
-
 			for (auto& n : g_nodes) {
 				if (n.duplicateOf3P || n.conflicted) {
 					continue;
@@ -371,18 +408,10 @@ namespace LegSeatFix
 				// 而不是 NPC Spine —— 后者被坐姿动画每帧重算，写进去 170ms 就被冲掉。
 				float target = 0.0f;
 				if (n.isSpine) {
-					// 抬升：把骨盆下降的量按比例加回去。
-					// 后仰已经移到 ApplySpinePitchStandalone，不在这里处理——
-					// 它不该受 conflict / sampled 这些补偿状态影响。
-					if (!cfg.spineLift) {
-						continue;
-					}
-					const float drop = n.firstPerson ? drop1P : drop3P;
-					const float lift = drop * (static_cast<float>(cfg.spineLiftPercent) / 100.0f);
-					if (std::abs(lift) <= cfg.minOffset) {
-						continue;
-					}
-					target = n.originalZ + lift;
+					// 脊椎的抬升与后仰都已移到独立函数（ApplySpineLiftStandalone /
+					// ApplySpinePitchStandalone），它们不依赖这里的 conflict / sampled 状态。
+					// 这里只处理腿骨，避免两处写同一个节点互相打架。
+					continue;
 				} else {
 					if (!cfg.compensateLowerBody) {
 						continue;
@@ -548,9 +577,19 @@ namespace LegSeatFix
 			// 菜单刚改过设置：跳过本次节流，让改动立刻反映到骨骼上
 			const bool forced = g_pendingReapply.exchange(false);
 
-			// 后仰独立处理：每帧都跑，不受节流/坐姿/conflict 影响。
-			// 这样菜单拖角度或关总开关时下一帧就生效。
+			// 坐姿判定要在节流之前算：两个独立函数每帧都要用，
+			// 否则"改开关后站着不动"或"坐在椅子上调滑块"都不会即时生效。
+			bool sittingNow = false;
+			if (auto* st = a_player->AsActorState()) {
+				using S = RE::SIT_SLEEP_STATE;
+				const auto ss = st->GetSitSleepState();
+				sittingNow = (ss == S::kWaitingForSitAnim || st->IsSitting()) &&
+					(cfg.applyWhileRiding || !a_player->IsOnMount());
+			}
+
+			// 后仰与抬升：每帧独立处理，不受节流/坐姿状态机/conflict 影响
 			ApplySpinePitchStandalone(a_player, cfg);
+			ApplySpineLiftStandalone(a_player, cfg, sittingNow);
 
 			if (!forced && now - g_lastCheck < std::chrono::milliseconds(cfg.checkIntervalMs)) {
 				return;
