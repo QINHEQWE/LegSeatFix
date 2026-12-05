@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "Config.h"
 #include "Main.h"
+#include "SKEEInterface.h"
 
 namespace LegSeatFix
 {
@@ -27,6 +28,18 @@ namespace LegSeatFix
 		};
 
 		std::vector<TrackedNode> g_nodes{};
+
+		// SKEE 的 NiTransform 接口。为空表示 RaceMenu 没装或版本太老 ——
+		// 此时脊椎补偿整体跳过，只做腿骨补偿（老行为）。
+		SKEE::INiTransformInterface* g_niTransform{ nullptr };
+
+		// 脊椎偏移的注册名。每个节点用独立的 key，避免和 Heels Fix 等插件互相覆盖。
+		constexpr const char* kSpineOverrideName = "LegSeatFix_SpineLift";
+
+		// 当前已注册到 NiOverride 的脊椎抬升量。NiOverride 的条目是持久的，
+		// 只在数值变化时才需要重注册，不用每帧写。
+		float g_spineApplied3P{ 0.0f };
+		float g_spineApplied1P{ 0.0f };
 
 		// 3D 根缓存：指针变化即视为 3D 重建，所有节点指针作废
 		RE::NiAVObject* g_root3P{ nullptr };
@@ -308,6 +321,89 @@ namespace LegSeatFix
 			}
 		}
 
+		// 骨盆下降量：CME Body 从原值降到目标值，差值就是整个上半身跟着下沉的量。
+		// 按第一/第三人称分别取，因为两棵树的节点是独立的。
+		float PelvisDrop(bool a_firstPerson, float a_compensation)
+		{
+			for (const auto& n : g_nodes) {
+				if (n.duplicateOf3P || !n.sampled) {
+					continue;
+				}
+				if (n.firstPerson != a_firstPerson) {
+					continue;
+				}
+				// 只认骨盆那一条：小腿/大腿的补偿不改变骨盆高度
+				if (n.name.rfind("CME Body", 0) != 0) {
+					continue;
+				}
+				return n.originalZ - TargetZ(n.originalZ, a_compensation);
+			}
+			return 0.0f;
+		}
+
+		// 脊椎节点名，取自 XPMSSE 标准骨架
+		constexpr const char* kSpineNode = "NPC Spine [Spn0]";
+
+		// 通过 SKEE 的 NiOverride 注册脊椎抬升。
+		// 关键点：这个偏移是"叠加"在骨骼更新之后应用的，动画和 HDT-SMP 物理都覆盖不了；
+		// 而直接写 NiNode::local.translate 会被每帧重算冲掉（实测 171ms 后就被写回）。
+		// 注册一次即可持久生效，只在数值变化时才需要重注册。
+		void ApplySpineLift(RE::PlayerCharacter* a_player)
+		{
+			if (!g_niTransform) {
+				return;
+			}
+			const auto& cfg = Config::GetSingleton();
+			const auto* base = a_player->GetActorBase();
+			const bool	female = base ? base->IsFemale() : true;
+
+			for (int i = 0; i < 2; ++i) {
+				const bool	firstPerson = (i == 1);
+				const float drop = PelvisDrop(firstPerson, cfg.compensation);
+				float&		applied = firstPerson ? g_spineApplied1P : g_spineApplied3P;
+
+				if (std::abs(drop - applied) <= kEpsilon) {
+					continue;
+				}
+
+				// 先摘掉旧的再注册新的，避免同名条目叠加
+				g_niTransform->RemoveNodeTransformPosition(a_player, firstPerson, female, kSpineNode, kSpineOverrideName);
+
+				if (std::abs(drop) > cfg.minOffset) {
+					SKEE::INiTransformInterface::Position pos{ 0.0f, 0.0f, drop };
+					g_niTransform->AddNodeTransformPosition(a_player, firstPerson, female, kSpineNode, kSpineOverrideName, pos);
+					SKSE::log::info("spine lift: fp={} +{:.4f} (pelvis drop)", firstPerson, drop);
+				} else {
+					SKSE::log::info("spine lift cleared: fp={} (no pelvis drop)", firstPerson);
+				}
+
+				g_niTransform->UpdateNodeTransforms(a_player, firstPerson, female, kSpineNode);
+				applied = drop;
+			}
+		}
+
+		// 起身/停用时摘掉脊椎偏移。漏掉这一步会让角色站起来腰还是长的。
+		void RemoveSpineLift(RE::PlayerCharacter* a_player)
+		{
+			if (!g_niTransform) {
+				return;
+			}
+			if (std::abs(g_spineApplied3P) <= kEpsilon && std::abs(g_spineApplied1P) <= kEpsilon) {
+				return;
+			}
+			const auto* base = a_player->GetActorBase();
+			const bool	female = base ? base->IsFemale() : true;
+
+			for (int i = 0; i < 2; ++i) {
+				const bool firstPerson = (i == 1);
+				g_niTransform->RemoveNodeTransformPosition(a_player, firstPerson, female, kSpineNode, kSpineOverrideName);
+				g_niTransform->UpdateNodeTransforms(a_player, firstPerson, female, kSpineNode);
+			}
+			g_spineApplied3P = 0.0f;
+			g_spineApplied1P = 0.0f;
+			SKSE::log::info("spine lift removed");
+		}
+
 		void RestoreNodes(RE::PlayerCharacter* a_player)
 		{
 			const auto& cfg = Config::GetSingleton();
@@ -389,6 +485,7 @@ namespace LegSeatFix
 				n.zeroed = false;
 				SKSE::log::info("force restore: node={} fp={} {:.4f} -> {:.4f}", n.name, n.firstPerson, z, n.originalZ);
 			}
+			RemoveSpineLift(a_player);
 			g_wasSitting = false;
 		}
 
@@ -444,6 +541,7 @@ namespace LegSeatFix
 					g_wasSitting = false;
 					RestoreNodes(a_player);
 				}
+				RemoveSpineLift(a_player);
 				return;
 			}
 
@@ -483,6 +581,7 @@ namespace LegSeatFix
 				}
 				ResampleNodes(a_player);
 				ApplyCompensation(a_player);
+				ApplySpineLift(a_player);
 				g_lastReapply = now;
 				return;
 			}
@@ -492,6 +591,7 @@ namespace LegSeatFix
 				SKSE::log::info("=== SIT EXIT ===");
 				// 3D 若在起身前已重建，旧指针已作废，无需也无法恢复；新 3D 本就是预设值
 				RestoreNodes(a_player);
+				RemoveSpineLift(a_player);
 				return;
 			}
 
@@ -499,6 +599,9 @@ namespace LegSeatFix
 				// 坐着期间周期性重应用，防止被 MuJointFix 等插件覆盖
 				g_lastReapply = now;
 				ApplyCompensation(a_player);
+				// NiOverride 的条目本身是持久的，这里只是让"坐着拖滑块"能即时生效：
+				// 数值没变时 ApplySpineLift 会在第一行就返回，开销可忽略。
+				ApplySpineLift(a_player);
 			}
 
 			if (cfg.diagnosticOnly && !sitting && (++g_diagTick % 20 == 0)) {
@@ -548,5 +651,15 @@ namespace LegSeatFix
 		// 只置位，实际写骨骼由 Poll 在游戏主线程完成。
 		// 菜单回调不保证与动画更新同线程，直接写会与骨骼更新竞争。
 		g_pendingRestore.store(true);
+	}
+
+	void SetNiTransformInterface(SKEE::INiTransformInterface* a_interface)
+	{
+		g_niTransform = a_interface;
+		if (g_niTransform) {
+			SKSE::log::info("SKEE NiTransform acquired - spine lift available");
+		} else {
+			SKSE::log::warn("SKEE NiTransform unavailable (RaceMenu missing or too old) - spine lift disabled, leg compensation still works");
+		}
 	}
 }

@@ -2,6 +2,7 @@
 #include "Config.h"
 #include "Main.h"
 #include "UI.h"
+#include "SKEEInterface.h"
 
 extern "C" DLLEXPORT bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_skse)
 {
@@ -20,6 +21,20 @@ extern "C" DLLEXPORT bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_s
 
 	if (!messaging->RegisterListener(
 		[](SKSE::MessagingInterface::Message* a_msg) {
+			// SKEE（RaceMenu）在数据加载后通过自定义消息把接口表递过来。
+			// 拿到 NiTransform 才能做脊椎抬升——那是唯一能压过动画/物理的写入方式。
+			if (a_msg->type == SKEE::InterfaceExchangeMessage::kMessage_ExchangeInterface) {
+				auto* exchange = static_cast<SKEE::InterfaceExchangeMessage*>(a_msg->data);
+				if (exchange && exchange->interfaceMap) {
+					auto* transform = static_cast<SKEE::INiTransformInterface*>(
+						exchange->interfaceMap->QueryInterface("NiTransform"));
+					LegSeatFix::SetNiTransformInterface(transform);
+				} else {
+					SKSE::log::warn("SKEE interface exchange message carried no interface map");
+				}
+				return;
+			}
+
 			if (a_msg->type != SKSE::MessagingInterface::kDataLoaded) {
 				return;
 			}
