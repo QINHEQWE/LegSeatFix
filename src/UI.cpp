@@ -72,7 +72,8 @@ namespace LegSeatFix
 			WritePrivateProfileStringA("General", "iCompensation", buf, p);
 
 			WritePrivateProfileStringA("General", "bCompensateLowerBody", cfg.compensateLowerBody ? "1" : "0", p);
-			WritePrivateProfileStringA("General", "bCompensateUpperBody", cfg.compensateUpperBody ? "1" : "0", p);
+			WritePrivateProfileStringA("General", "bSpineLift", cfg.spineLift ? "1" : "0", p);
+			WritePrivateProfileStringA("General", "bSpinePitch", cfg.spinePitch ? "1" : "0", p);
 
 			std::snprintf(buf, sizeof(buf), "%d", cfg.spineLiftPercent);
 			WritePrivateProfileStringA("General", "iSpineLiftPercent", buf, p);
@@ -299,34 +300,40 @@ namespace LegSeatFix
 			}
 			TxtDim(I18n::Or(t.lowerBodyHint, en.lowerBodyHint));
 
-			if (g_api.Checkbox && g_api.Checkbox(I18n::Or(t.upperBody, en.upperBody), &cfg.compensateUpperBody)) {
+			// 上半身两种修正各自独立：抬升改高度（拉腰），后仰改倾角（不拉腰）
+			if (g_api.Checkbox && g_api.Checkbox(I18n::Or(t.upperBody, en.upperBody), &cfg.spineLift)) {
 				SaveConfig();
-				RequestRestore();	// 关掉时把脊椎的位移和旋转一起还原
-			}
-			TxtDim(I18n::Or(t.upperBodyHint, en.upperBodyHint));
-			Sep();
-
-			// 抬升比例：骨盆下降量里由上半身承担多少
-			Txt(I18n::Or(t.spineLift, en.spineLift));
-			if (g_api.SliderFloat) {
-				float lift = static_cast<float>(cfg.spineLiftPercent);
-				if (g_api.SliderFloat("##spinelift", &lift, 0.0f, 100.0f, "%.0f", 0)) {
-					cfg.spineLiftPercent = std::clamp(static_cast<int>(lift + 0.5f), 0, 100);
-					SaveConfig();
+				if (!cfg.spineLift) {
+					RequestRestore();	// 关掉时把脊椎位移还原
 				}
 			}
-			TxtDim(I18n::Or(t.spineLiftHint, en.spineLiftHint));
+			TxtDim(I18n::Or(t.upperBodyHint, en.upperBodyHint));
+
+			// 抬升比例滑块：只在抬升开启时显示，避免误解为"关了还在调"
+			if (cfg.spineLift) {
+				if (g_api.SliderFloat) {
+					float lift = static_cast<float>(cfg.spineLiftPercent);
+					if (g_api.SliderFloat("##spinelift", &lift, 0.0f, 100.0f, "%.0f", 0)) {
+						cfg.spineLiftPercent = std::clamp(static_cast<int>(lift + 0.5f), 0, 100);
+						SaveConfig();
+					}
+				}
+				TxtDim(I18n::Or(t.spineLiftHint, en.spineLiftHint));
+			}
+
+			if (g_api.Checkbox && g_api.Checkbox(I18n::Or(t.spinePitch, en.spinePitch), &cfg.spinePitch)) {
+				SaveConfig();
+			}
+			TxtDim(I18n::Or(t.spinePitchHint, en.spinePitchHint));
 
 			// 后仰角度：负数为前倾，正数为后仰
-			Txt(I18n::Or(t.spinePitch, en.spinePitch));
-			if (g_api.SliderFloat) {
+			if (cfg.spinePitch && g_api.SliderFloat) {
 				float pitch = cfg.spinePitchDegrees;
 				if (g_api.SliderFloat("##spinepitch", &pitch, -kMaxSpinePitch, kMaxSpinePitch, "%.1f", 0)) {
 					cfg.spinePitchDegrees = pitch;
 					SaveConfig();
 				}
 			}
-			TxtDim(I18n::Or(t.spinePitchHint, en.spinePitchHint));
 			Sep();
 
 			if (g_api.Checkbox && g_api.Checkbox(t.riding, &cfg.applyWhileRiding)) {

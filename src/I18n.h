@@ -206,7 +206,7 @@ namespace LegSeatFix::I18n
 		static const Strings kEnglish{
 			"Compensates RaceMenu preset leg-bone Z offsets while seated.",
 			"Standing proportions are left untouched.",
-			"Enabled",
+			"Master switch",
 			"Compensation strength",
 			"100 = fully cancel the offset (sits lowest).",
 			"0 = no compensation at all (sits highest).",
@@ -219,18 +219,18 @@ namespace LegSeatFix::I18n
 			"Language",
 			"Lower body",
 			"Cancels the leg-bone offset so the pelvis lands on the seat.",
-			"Upper body",
-			"Lifts the torso back up so it stops sinking into tables.",
+			"Upper body lift",
+			"Raises the torso to standing height. Lengthens the waist.",
 			"Lift amount",
 			"How much of the pelvis drop the torso takes back.",
-			"Lean back",
+			"Upper body lean",
 			"Tilting back covers the rest of the height gap with less waist stretch."
 		};
 
 		static const Strings kChineseSimplified{
 			"坐下时抵消 RaceMenu 预设的腿部骨骼 Z 轴偏移。",
 			"站立时的身体比例完全保留。",
-			"启用",
+			"总开关",
 			"补偿强度",
 			"100 = 完全抵消偏移（坐得最低）。",
 			"0 = 完全不抵消（坐得最高）。",
@@ -243,11 +243,11 @@ namespace LegSeatFix::I18n
 			"界面语言",
 			"下半身补偿",
 			"抵消腿部骨骼偏移，让骨盆落到椅面上。",
-			"上半身补偿",
-			"把上半身抬回去，避免陷进桌子。",
+			"上半身抬升",
+			"把上半身抬回站立高度，会拉长腰。",
 			"抬升比例",
 			"骨盆下降量里由上半身承担多少。",
-			"后仰角度",
+			"上半身后仰",
 			"后仰可以用倾角补回高度差，腰的拉伸更小。"
 		};
 

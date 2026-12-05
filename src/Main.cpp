@@ -349,17 +349,26 @@ namespace LegSeatFix
 				// 而不是 NPC Spine —— 后者被坐姿动画每帧重算，写进去 170ms 就被冲掉。
 				float target = 0.0f;
 				if (n.isSpine) {
-					if (!cfg.compensateUpperBody) {
+					// 抬升和后仰是两个独立功能，谁开谁生效。
+					const bool doLift  = cfg.spineLift;
+					const bool doPitch = cfg.spinePitch;
+					if (!doLift && !doPitch) {
 						continue;
 					}
-					// 旋转和位移互相独立：抬升比例调到 0 时，后仰仍然应该生效。
-					if (!cfg.diagnosticOnly) {
+					if (doPitch && !cfg.diagnosticOnly) {
 						ApplySpinePitch(node, n, cfg);
+					} else if (!doPitch && n.rotateSampled) {
+						// 坐着时关掉后仰：立刻把旋转还原，不用等起身
+						node->local.rotate = n.originalRotate;
+						n.rotateSampled = false;
+					}
+					if (!doLift) {
+						continue;	// 只做旋转，不动位移
 					}
 					const float drop = n.firstPerson ? drop1P : drop3P;
 					const float lift = drop * (static_cast<float>(cfg.spineLiftPercent) / 100.0f);
 					if (std::abs(lift) <= cfg.minOffset) {
-						continue;	// 只做旋转，不动位移
+						continue;
 					}
 					target = n.originalZ + lift;
 				} else {
