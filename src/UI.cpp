@@ -82,6 +82,30 @@ namespace LongLegSeatedFix
 			WritePrivateProfileStringA("General", "fSpinePitchDegrees", buf, p);
 		}
 
+		// 拖动滑块时 ImGui 每帧都返回 true，直接写 ini 会变成每秒几十次文件写入。
+		// 这里改成"标脏 + 空闲 200ms 后落盘"：拖动过程中内存里的 cfg 已经是新值
+		// （骨骼立刻响应），只有持久化被合并了。
+		bool								  g_iniDirty{ false };
+		std::chrono::steady_clock::time_point g_iniDirtyAt{};
+
+		void MarkIniDirty()
+		{
+			g_iniDirty = true;
+			g_iniDirtyAt = std::chrono::steady_clock::now();
+		}
+
+		void FlushIniIfIdle()
+		{
+			if (!g_iniDirty) {
+				return;
+			}
+			if (std::chrono::steady_clock::now() - g_iniDirtyAt < std::chrono::milliseconds(200)) {
+				return;
+			}
+			SaveConfig();
+			g_iniDirty = false;
+		}
+
 		// 统一用 "%s" 转发，避免译文里出现 % 时被当成格式符
 		void Txt(const char* a_text)
 		{
@@ -289,12 +313,12 @@ namespace LongLegSeatedFix
 					float dial = static_cast<float>(CompensationToDial(cfg.compensation));
 					if (g_api.SliderFloat("##compensation", &dial, 0.0f, 100.0f, "%.0f", 0)) {
 						cfg.compensation = DialToCompensation(static_cast<int>(dial + 0.5f));
-						SaveConfig();
+						MarkIniDirty();
 					}
 				}
 				// 两端含义合成一行，比原来三行灰字紧凑
-				char compBuf[256]{};
-				char minBuf[128]{};
+				char compBuf[512]{};
+				char minBuf[192]{};
 				ExpandPercentToken(t.compMin, static_cast<int>(kMinCompensation * 100.0f + 0.5f), minBuf, sizeof(minBuf));
 				std::snprintf(compBuf, sizeof(compBuf), "%s  %s", t.compFull, minBuf);
 				TxtDim(compBuf);
@@ -315,7 +339,7 @@ namespace LongLegSeatedFix
 					float lift = static_cast<float>(cfg.spineLiftPercent);
 					if (g_api.SliderFloat("##spinelift", &lift, 0.0f, 100.0f, "%.0f", 0)) {
 						cfg.spineLiftPercent = std::clamp(static_cast<int>(lift + 0.5f), 0, 100);
-						SaveConfig();
+						MarkIniDirty();
 					}
 					TxtDim(I18n::Or(t.spineLiftHint, en.spineLiftHint));
 				}
@@ -335,7 +359,7 @@ namespace LongLegSeatedFix
 				float pitch = cfg.spinePitchDegrees;
 				if (g_api.SliderFloat("##spinepitch", &pitch, -kMaxSpinePitch, kMaxSpinePitch, "%.1f", 0)) {
 					cfg.spinePitchDegrees = pitch;
-					SaveConfig();
+					MarkIniDirty();
 					RequestReapply();
 				}
 			}
@@ -352,7 +376,7 @@ namespace LongLegSeatedFix
 				}
 			}
 			// 骑乘的两行说明合成一行
-			char ridingBuf[256]{};
+			char ridingBuf[512]{};
 			std::snprintf(ridingBuf, sizeof(ridingBuf), "%s%s", t.ridingHint1, t.ridingHint2);
 			TxtDim(ridingBuf);
 			Sep();
@@ -379,6 +403,9 @@ namespace LongLegSeatedFix
 			// 仅保留 ini 键 bDiagnosticOnly，供排障时手动开启。
 			TxtDim(t.changes);
 			TxtDim(t.seeLog);
+
+			// 滑块停止拖动 200ms 后把改动落盘；每帧调用，开销只有一次时间比较
+			FlushIniIfIdle();
 		}
 
 		template <class T>

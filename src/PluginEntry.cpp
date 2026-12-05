@@ -10,7 +10,7 @@ extern "C" DLLEXPORT bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_s
 	auto& cfg = LongLegSeatedFix::Config::GetSingleton();
 	cfg.Load();
 
-	SKSE::log::info("LongLegSeatedFix {} loaded (leg-bone Z offset at furniture)", LongLegSeatedFix::kVersionString);
+	SKSE::log::info("LongLegSeatedFix {} loaded (seated leg-length and posture corrections)", LongLegSeatedFix::kVersionString);
 
 	const auto messaging = SKSE::GetMessagingInterface();
 	if (!messaging) {
@@ -40,7 +40,6 @@ extern "C" DLLEXPORT bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_s
 		// 不返回 false：插件本体已成功初始化，只是没有 DataLoaded 回调。
 		// 返回 false 会让 SKSE 把整个 DLL 判定为加载失败。
 	}
-
 
 	return true;
 }

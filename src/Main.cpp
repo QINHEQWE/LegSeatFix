@@ -24,10 +24,6 @@ namespace LongLegSeatedFix
 			bool			diagLogged{ false };	 // 诊断模式：每次坐下只打一条 apply 请求，避免 10Hz 刷屏
 			bool			conflicted{ false };	 // 本次坐下检测到外部写入，已退出管理，等下次坐下重来
 			bool			duplicateOf3P{ false };	 // 第一人称解析到与第三人称同一节点，跳过避免重复处理
-			// 脊椎反向补偿条目：目标不是"把偏移缩到零"，而是"加回骨盆下降的量"。
-			// 骨盆被 CME Body 压低多少，上半身就要抬高多少，否则上半身跟着下沉、
-			// 坐桌前会穿进桌面。代价是腰被拉长同样的量（约 4 单位 ≈ 6cm）。
-			bool			isSpine{ false };
 		};
 
 		std::vector<TrackedNode> g_nodes{};
@@ -273,26 +269,52 @@ namespace LongLegSeatedFix
 		// 旋转不依赖采样基准，也不该被 conflict 检测踢出——日志证实过，
 		// 基准被改成 0 时脊椎会因"z≠originalZ"被误判外部写入，导致后仰永久失效。
 		// 这里直接按节点名找节点，只读节点指针，不碰任何 g_nodes 状态。
-		void ApplySpinePitchStandalone(RE::PlayerCharacter* a_player, const Config& a_cfg)
+		void ApplySpinePitchStandalone(RE::PlayerCharacter* a_player, const Config& a_cfg, bool a_sitting)
 		{
+			static RE::NiMatrix3   s_original[2]{};
+			static bool			   s_sampled[2]{ false };
+			static bool			   s_applied[2]{ false };
+			static RE::NiAVObject* s_root[2]{ nullptr, nullptr };
+			static RE::NiAVObject* s_node[2]{ nullptr, nullptr };
+
 			for (int i = 0; i < 2; ++i) {
 				const bool firstPerson = (i == 1);
-				auto* root = a_player->Get3D(firstPerson);
+				auto*	   root = a_player->Get3D(firstPerson);
 				if (!root && firstPerson) {
 					root = a_player->Get3D(false);
 				}
 				if (!root) {
 					continue;
 				}
-				auto* node = root->GetObjectByName(RE::BSFixedString("CME Spine [Spn0]"));
+
+				// 3D 树换了（重建/换装/读档）：旧矩阵和节点指针一起作废
+				if (s_root[i] != root) {
+					s_root[i] = root;
+					s_node[i] = nullptr;
+					s_sampled[i] = false;
+					s_applied[i] = false;
+				}
+
+				// 节点指针缓存在 root 生命周期内复用：GetObjectByName 是树遍历，
+				// 每帧对两棵树各跑一次没必要。root 变了上面就会清空重查。
+				if (!s_node[i]) {
+					static const RE::BSFixedString kName{ "CME Spine [Spn0]" };
+					s_node[i] = root->GetObjectByName(kName);
+				}
+				auto* node = s_node[i];
 				if (!node) {
 					continue;
 				}
 
-				// 每个节点一个原始旋转缓存，和 g_nodes 里的 TrackedNode 无关
-				static RE::NiMatrix3 s_original[2]{};
-				static bool		   s_sampled[2]{ false };
-				static bool		   s_applied[2]{ false };
+				if (!a_sitting) {
+					// 站着不该后仰：若之前坐过还没还原，这里补一次
+					if (s_applied[i]) {
+						node->local.rotate = s_original[i];
+						s_applied[i] = false;
+					}
+					s_sampled[i] = false;
+					continue;
+				}
 
 				if (!s_sampled[i]) {
 					s_original[i] = node->local.rotate;
@@ -322,6 +344,8 @@ namespace LongLegSeatedFix
 			static bool			  s_sampled[2]{ false, false };
 			static bool			  s_applied[2]{ false, false };
 			static RE::NiAVObject* s_root[2]{ nullptr, nullptr };
+			static RE::NiAVObject* s_spineNode[2]{ nullptr, nullptr };
+			static RE::NiAVObject* s_bodyNode[2]{ nullptr, nullptr };
 
 			for (int i = 0; i < 2; ++i) {
 				const bool firstPerson = (i == 1);
@@ -333,14 +357,20 @@ namespace LongLegSeatedFix
 					continue;
 				}
 
-				// 3D 树换了（重建/换装）：旧基准作废，下次坐下重新采
+				// 3D 树换了（重建/换装）：旧基准和节点指针一起作废
 				if (s_root[i] != root) {
 					s_root[i] = root;
+					s_spineNode[i] = nullptr;
+					s_bodyNode[i] = nullptr;
 					s_sampled[i] = false;
 					s_applied[i] = false;
 				}
 
-				auto* spine = root->GetObjectByName(RE::BSFixedString("CME Spine [Spn0]"));
+				if (!s_spineNode[i]) {
+					static const RE::BSFixedString kSpineName{ "CME Spine [Spn0]" };
+					s_spineNode[i] = root->GetObjectByName(kSpineName);
+				}
+				auto* spine = s_spineNode[i];
 				if (!spine) {
 					continue;
 				}
@@ -356,9 +386,12 @@ namespace LongLegSeatedFix
 				}
 
 				if (!s_sampled[i]) {
-					auto* body = root->GetObjectByName(RE::BSFixedString("CME Body [Body]"));
+					if (!s_bodyNode[i]) {
+						static const RE::BSFixedString kBodyName{ "CME Body [Body]" };
+						s_bodyNode[i] = root->GetObjectByName(kBodyName);
+					}
 					s_spineOrig[i] = spine->local.translate.z;
-					s_bodyOrig[i] = body ? body->local.translate.z : 0.0f;
+					s_bodyOrig[i] = s_bodyNode[i] ? s_bodyNode[i]->local.translate.z : 0.0f;
 					s_sampled[i] = true;
 				}
 
@@ -403,26 +436,15 @@ namespace LongLegSeatedFix
 					continue;
 				}
 
-				// 脊椎：把骨盆下降的量按比例加回去，让上半身尽量保持站立高度。
-				// 用的是 CME Spine（XPMSSE 的修正节点，动画不写它），
-				// 而不是 NPC Spine —— 后者被坐姿动画每帧重算，写进去 170ms 就被冲掉。
-				float target = 0.0f;
-				if (n.isSpine) {
-					// 脊椎的抬升与后仰都已移到独立函数（ApplySpineLiftStandalone /
-					// ApplySpinePitchStandalone），它们不依赖这里的 conflict / sampled 状态。
-					// 这里只处理腿骨，避免两处写同一个节点互相打架。
+				if (!cfg.compensateLowerBody) {
 					continue;
-				} else {
-					if (!cfg.compensateLowerBody) {
-						continue;
-					}
-					// 用原值判定"这个节点是否值得处理"，而不是当前值：
-					// 当前值可能已经是我们写入的补偿值，用它会误判成噪声而永久跳过。
-					if (std::abs(n.originalZ) <= cfg.minOffset) {
-						continue;
-					}
-					target = TargetZ(n.originalZ, cfg.compensation);
 				}
+				// 用原值判定"这个节点是否值得处理"，而不是当前值：
+				// 当前值可能已经是我们写入的补偿值，用它会误判成噪声而永久跳过。
+				if (std::abs(n.originalZ) <= cfg.minOffset) {
+					continue;
+				}
+				const float target = TargetZ(n.originalZ, cfg.compensation);
 
 				// 已经到位（含被其他插件改回原值后的重应用）
 				if (std::abs(z - target) <= kEpsilon) {
@@ -443,19 +465,12 @@ namespace LongLegSeatedFix
 				n.lastTarget = target;
 				// 只在状态首次变化时写日志；被其他插件还原后再次写入不再刷屏
 				if (!n.zeroed) {
-					if (n.isSpine) {
-						SKSE::log::info("apply: node={} fp={} {:.4f} -> {:.4f} (spine lift)", n.name, n.firstPerson, z, target);
-					} else {
-						SKSE::log::info("apply: node={} fp={} {:.4f} -> {:.4f} (comp {:.0f}%)",
-							n.name, n.firstPerson, z, target, cfg.compensation * 100.0f);
-					}
+					SKSE::log::info("apply: node={} fp={} {:.4f} -> {:.4f} (comp {:.0f}%)",
+						n.name, n.firstPerson, z, target, cfg.compensation * 100.0f);
 				}
 				n.zeroed = true;
 			}
 		}
-
-		// 脊椎节点名，取自 XPMSSE 标准骨架
-		constexpr const char* kSpineNode = "CME Spine [Spn0]";
 
 		void RestoreNodes(RE::PlayerCharacter* a_player)
 		{
@@ -466,13 +481,6 @@ namespace LongLegSeatedFix
 				}
 				auto* node = ResolveNode(a_player, n);
 				if (!node || !n.sampled) {
-					continue;
-				}
-
-				// 脊椎：起身时把位移和旋转都还原成坐下前的值，
-				// 之后的站立动画会重新接管这个节点。
-				if (n.isSpine) {
-					node->local.translate.z = n.originalZ;
 					continue;
 				}
 
@@ -588,7 +596,7 @@ namespace LongLegSeatedFix
 			}
 
 			// 后仰与抬升：每帧独立处理，不受节流/坐姿状态机/conflict 影响
-			ApplySpinePitchStandalone(a_player, cfg);
+			ApplySpinePitchStandalone(a_player, cfg, sittingNow);
 			ApplySpineLiftStandalone(a_player, cfg, sittingNow);
 
 			if (!forced && now - g_lastCheck < std::chrono::milliseconds(cfg.checkIntervalMs)) {
@@ -676,7 +684,6 @@ namespace LongLegSeatedFix
 				// 坐着期间周期性重应用，防止被 MuJointFix 等插件覆盖
 				g_lastReapply = now;
 				ApplyCompensation(a_player);
-				// NiOverride 的条目本身是持久的，这里只是让"坐着拖滑块"能即时生效：
 			}
 
 			if (cfg.diagnosticOnly && !sitting && (++g_diagTick % 20 == 0)) {
@@ -719,8 +726,9 @@ namespace LongLegSeatedFix
 
 		// 脊椎反向补偿：骨盆被压低多少，上半身就抬高多少，否则坐桌前会穿进桌面。
 		// 不在 ini 的节点清单里，因为它不是"要抵消的偏移"，而是抵消之后的配套修正。
-		g_nodes.push_back(TrackedNode{ .name = "CME Spine [Spn0]", .firstPerson = false, .isSpine = true });
-		g_nodes.push_back(TrackedNode{ .name = "CME Spine [Spn0]", .firstPerson = true, .isSpine = true });
+		// 注意：脊椎由 ApplySpineLiftStandalone / ApplySpinePitchStandalone 独立管理，
+		// 刻意不放进 g_nodes —— 那套状态机（sampled / conflicted / conflict 检测）
+		// 是为腿骨设计的，脊椎一旦被标记 conflicted 就会永久失效（实测过）。
 
 		PlayerUpdateHook::Install();
 		SKSE::log::info("LongLegSeatedFix {} installed (diagnostic={}) nodes={}", kVersionString, cfg.diagnosticOnly, g_nodes.size());
