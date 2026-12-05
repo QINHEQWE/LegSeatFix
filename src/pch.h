@@ -16,9 +16,7 @@
 #include <RE/A/Actor.h>
 #include <RE/A/ActorState.h>
 #include <RE/N/NiAVObject.h>
-#include <RE/N/NiNode.h>
 #include <RE/N/NiTransform.h>
-#include <RE/N/NiPoint3.h>
 #include <RE/P/PlayerCharacter.h>
 #include <RE/T/TESObjectREFR.h>
 
@@ -31,5 +29,4 @@
 #include <filesystem>
 #include <iterator>
 #include <string>
-#include <string_view>
 #include <vector>

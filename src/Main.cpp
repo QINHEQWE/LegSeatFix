@@ -248,7 +248,7 @@ namespace LongLegSeatedFix
 		static_assert(TargetZ(5.0f, 1.0f) == 0.0f, "满补偿必须把偏移归零");
 		static_assert(TargetZ(-1.5f, 1.0f) == 0.0f, "负偏移在满补偿下同样归零");
 		static_assert(TargetZ(5.0f, 0.0f) == 5.0f, "零补偿必须保持原值");
-		static_assert(TargetZ(6.5f, kMinCompensation) > 0.0f, "低于下限时仍应保留部分偏移");
+		static_assert(TargetZ(6.5f, kMinCompensation) == 6.5f, "补偿为 0 时必须原样保留");
 
 		// 绕 X 轴俯仰。正数在本地坐标系里让上半身向后倒，负数是前倾。
 		RE::NiMatrix3 PitchMatrix(float a_degrees)
@@ -277,14 +277,18 @@ namespace LongLegSeatedFix
 			static RE::NiAVObject* s_root[2]{ nullptr, nullptr };
 			static RE::NiAVObject* s_node[2]{ nullptr, nullptr };
 
+			// 第三人称视角下 Get3D(true) 通常为空。若回退到主树，两轮会命中同一个节点，
+			// 第二轮会把第一轮的结果当成原始值再乘一次 → 角度翻倍。所以回退时只处理一轮。
+			auto* tpRoot = a_player->Get3D(false);
+			auto* fpRoot = a_player->Get3D(true);
+
 			for (int i = 0; i < 2; ++i) {
-				const bool firstPerson = (i == 1);
-				auto*	   root = a_player->Get3D(firstPerson);
-				if (!root && firstPerson) {
-					root = a_player->Get3D(false);
-				}
+				auto* root = (i == 1) ? (fpRoot ? fpRoot : tpRoot) : tpRoot;
 				if (!root) {
 					continue;
+				}
+				if (i == 1 && root == tpRoot) {
+					continue;	// 回退到主树：第一轮已经处理过，跳过避免双重旋转
 				}
 
 				// 3D 树换了（重建/换装/读档）：旧矩阵和节点指针一起作废
@@ -348,14 +352,17 @@ namespace LongLegSeatedFix
 			static RE::NiAVObject* s_spineNode[2]{ nullptr, nullptr };
 			static RE::NiAVObject* s_bodyNode[2]{ nullptr, nullptr };
 
+			// 同后仰：回退到主树时只处理一轮，否则抬升量会叠加成两倍
+			auto* tpRoot = a_player->Get3D(false);
+			auto* fpRoot = a_player->Get3D(true);
+
 			for (int i = 0; i < 2; ++i) {
-				const bool firstPerson = (i == 1);
-				auto*	   root = a_player->Get3D(firstPerson);
-				if (!root && firstPerson) {
-					root = a_player->Get3D(false);
-				}
+				auto* root = (i == 1) ? (fpRoot ? fpRoot : tpRoot) : tpRoot;
 				if (!root) {
 					continue;
+				}
+				if (i == 1 && root == tpRoot) {
+					continue;	// 回退到主树：第一轮已经处理过，跳过避免双重抬升
 				}
 
 				// 3D 树换了（重建/换装）：旧基准和节点指针一起作废
@@ -408,7 +415,7 @@ namespace LongLegSeatedFix
 					if (!s_diagLogged[i]) {
 						s_diagLogged[i] = true;
 						SKSE::log::info("[DIAG] spine lift requested: fp={} {:.4f} -> {:.4f}",
-							firstPerson, s_spineOrig[i], s_spineOrig[i] + lift);
+							(i == 1), s_spineOrig[i], s_spineOrig[i] + lift);
 					}
 				} else if (shouldApply) {
 					spine->local.translate.z = s_spineOrig[i] + lift;
@@ -640,7 +647,7 @@ namespace LongLegSeatedFix
 					g_wasSitting = false;
 					RestoreNodes(a_player);
 				}
-					return;
+				return;
 			}
 
 			// 状态转换日志：用来观察 kWaitingForSitAnim 窗口有多长，以及补偿在哪个阶段生效。
@@ -686,7 +693,7 @@ namespace LongLegSeatedFix
 				SKSE::log::info("=== SIT EXIT ===");
 				// 3D 若在起身前已重建，旧指针已作废，无需也无法恢复；新 3D 本就是预设值
 				RestoreNodes(a_player);
-					return;
+				return;
 			}
 
 			if (sitting && now - g_lastReapply >= std::chrono::milliseconds(cfg.reapplyIntervalMs)) {
@@ -733,9 +740,8 @@ namespace LongLegSeatedFix
 			g_nodes.push_back(TrackedNode{ .name = r.name, .firstPerson = r.firstPerson });
 		}
 
-		// 脊椎反向补偿：骨盆被压低多少，上半身就抬高多少，否则坐桌前会穿进桌面。
-		// 不在 ini 的节点清单里，因为它不是"要抵消的偏移"，而是抵消之后的配套修正。
-		// 注意：脊椎由 ApplySpineLiftStandalone / ApplySpinePitchStandalone 独立管理，
+		// 注意：脊椎（CME Spine）不在这里注册。
+		// 它由 ApplySpineLiftStandalone / ApplySpinePitchStandalone 每帧独立管理，
 		// 刻意不放进 g_nodes —— 那套状态机（sampled / conflicted / conflict 检测）
 		// 是为腿骨设计的，脊椎一旦被标记 conflicted 就会永久失效（实测过）。
 

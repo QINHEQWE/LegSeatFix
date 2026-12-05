@@ -308,6 +308,7 @@ namespace LongLegSeatedFix
 
 			// 强度滑块只在腿骨补偿开启时显示：关掉后它没有任何作用，显示出来只会让人误解
 			if (cfg.compensateLowerBody) {
+				Txt(t.compensation);
 				if (g_api.SliderFloat) {
 					// 刻度 0-100 与 ini 的 iCompensation 完全一致，映射由 Config.h 的两个纯函数负责
 					float dial = static_cast<float>(CompensationToDial(cfg.compensation));
@@ -335,6 +336,9 @@ namespace LongLegSeatedFix
 				}
 				TxtDim(I18n::Or(t.upperBodyHint, en.upperBodyHint));
 
+				if (cfg.spineLift) {
+					Txt(I18n::Or(t.spineLift, en.spineLift));
+				}
 				if (cfg.spineLift && g_api.SliderFloat) {
 					float lift = static_cast<float>(cfg.spineLiftPercent);
 					if (g_api.SliderFloat("##spinelift", &lift, 0.0f, 100.0f, "%.0f", 0)) {
@@ -348,7 +352,8 @@ namespace LongLegSeatedFix
 				TxtDim(I18n::Or(t.upperBodyNeedsLower, en.upperBodyNeedsLower));
 			}
 
-			// 后仰不依赖下半身：它改的是倾角，站着坐着都能用
+			// 后仰不依赖下半身补偿：它改的是倾角，骨盆不下降时也能单独使用。
+			// （注意：只在坐姿生效，站着会还原——这是 ApplySpinePitchStandalone 里显式判断的。）
 			if (g_api.Checkbox && g_api.Checkbox(I18n::Or(t.spinePitch, en.spinePitch), &cfg.spinePitch)) {
 				SaveConfig();
 				RequestReapply();
@@ -356,6 +361,7 @@ namespace LongLegSeatedFix
 			TxtDim(I18n::Or(t.spinePitchHint, en.spinePitchHint));
 
 			if (cfg.spinePitch && g_api.SliderFloat) {
+				// 滑块没有独立标签字段，直接显示当前角度值即可（ImGui 的 format 已显示数值）
 				float pitch = cfg.spinePitchDegrees;
 				if (g_api.SliderFloat("##spinepitch", &pitch, -kMaxSpinePitch, kMaxSpinePitch, "%.1f", 0)) {
 					cfg.spinePitchDegrees = pitch;
