@@ -38,6 +38,7 @@ namespace LegSeatFix
 		std::chrono::steady_clock::time_point g_lastCheck{};
 		std::chrono::steady_clock::time_point g_lastReapply{};
 		int									  g_diagTick{ 0 };
+		RE::SIT_SLEEP_STATE		  g_lastSitState{ RE::SIT_SLEEP_STATE::kNormal };
 
 		// 菜单线程投递的"立刻还原"请求：UI 回调不保证在主线程，
 		// 由 Poll 在主线程消费，避免与动画/骨骼更新竞争。
@@ -391,6 +392,24 @@ namespace LegSeatFix
 			g_wasSitting = false;
 		}
 
+		// SIT_SLEEP_STATE 的名字，只在状态转换时打日志，用来观察坐下动画的窗口有多长
+		const char* SitStateName(RE::SIT_SLEEP_STATE a_state)
+		{
+			using S = RE::SIT_SLEEP_STATE;
+			switch (a_state) {
+			case S::kNormal:			 return "Normal";
+			case S::kWantToSit:			 return "WantToSit";
+			case S::kWaitingForSitAnim:	 return "WaitingForSitAnim";
+			case S::kIsSitting:			 return "IsSitting";
+			case S::kWantToStand:		 return "WantToStand";
+			case S::kWantToSleep:		 return "WantToSleep";
+			case S::kWaitingForSleepAnim: return "WaitingForSleepAnim";
+			case S::kIsSleeping:		 return "IsSleeping";
+			case S::kWantToWake:		 return "WantToWake";
+			default:					 return "Unknown";
+			}
+		}
+
 		void Poll(RE::PlayerCharacter* a_player)
 		{
 			const auto& cfg = Config::GetSingleton();
@@ -432,19 +451,32 @@ namespace LegSeatFix
 			if (!state) {
 				return;
 			}
-			// IsSitting() 对骑乘同样返回 true（kRidingMount 与 kIsSitting 同值）。
-			// 默认排除骑乘：骑马时骨盆固定在马鞍节点上，不存在"被腿顶起来"的浮空，
-			// 只是小腿变长让脚垂得更低。需要的话可在 ini / 菜单里开启。
-			const bool sitting = state->IsSitting() && (cfg.applyWhileRiding || !a_player->IsOnMount());
+			// 状态转换日志：用来观察 kWaitingForSitAnim 窗口有多长，以及补偿在哪个阶段生效
+			const auto sitState = state->GetSitSleepState();
+			if (sitState != g_lastSitState) {
+				SKSE::log::info("sit state: {} -> {}", SitStateName(g_lastSitState), SitStateName(sitState));
+				g_lastSitState = sitState;
+			}
+
+			// 关键改动：把补偿窗口提前一格到 kWaitingForSitAnim（已到家具旁、坐下动画即将开始）。
+			// 原实现只在 IsSitting()（kIsSitting / kWantToStand）为真时补偿，也就是动画播完、
+			// 人已经坐定才写值，于是能看到一次明显的下沉。提前一格后，下沉被坐下动画吞掉。
+			//
+			// 刻意不包含 kWantToSit：那个阶段角色可能还在走向椅子，提前补偿会让走路时腿是短的。
+			// kRidingMount 与 kIsSitting 同值，仍然用 IsOnMount() 排除。
+			using S = RE::SIT_SLEEP_STATE;
+			const bool animStarting = (sitState == S::kWaitingForSitAnim);
+			const bool sitting = (animStarting || state->IsSitting()) &&
+				(cfg.applyWhileRiding || !a_player->IsOnMount());
 			const bool was = g_wasSitting;
 
 			// 刚坐下、或坐着时 3D 被重建：都要重新采样并归零
 			if (sitting && (!was || rootChanged)) {
 				g_wasSitting = true;
 				if (rootChanged) {
-					SKSE::log::info("=== SIT ENTER (3D rebuilt) ===");
+					SKSE::log::info("=== SIT ENTER (3D rebuilt, from {}) ===", SitStateName(sitState));
 				} else {
-					SKSE::log::info("=== SIT ENTER ===");
+					SKSE::log::info("=== SIT ENTER (from {}) ===", SitStateName(sitState));
 					// 重新解析节点指针，但保留 sampled/originalZ/zeroed：
 					// 是否需要重采由 ResampleNodes 自己判断（节点还停在我们写的值上就保留旧原值）。
 					InvalidatePointers();
