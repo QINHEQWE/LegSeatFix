@@ -25,6 +25,16 @@ namespace LegSeatFix::I18n
 		const char* changes;
 		const char* seeLog;
 		const char* languageLabel;
+		// 以下为新增项。放在结构体末尾，旧语言表不填时为 nullptr，
+		// UI 端用 Fallback() 回退到英文，不必一次性同步 17 种译文。
+		const char* lowerBody;		 // 下半身补偿开关
+		const char* lowerBodyHint;
+		const char* upperBody;		 // 上半身补偿开关
+		const char* upperBodyHint;
+		const char* spineLift;		 // 抬升比例
+		const char* spineLiftHint;
+		const char* spinePitch;		 // 后仰角度
+		const char* spinePitchHint;
 	};
 
 	enum class Lang
@@ -185,6 +195,12 @@ namespace LegSeatFix::I18n
 		return IndexOfCode(LangCode(FromCode(a_setting)));
 	}
 
+	// 新增文案在旧语言表里是 nullptr，统一回退到英文，避免出现空白标签
+	inline const char* Or(const char* a_value, const char* a_fallback)
+	{
+		return a_value ? a_value : a_fallback;
+	}
+
 	inline const Strings& For(Lang a_lang)
 	{
 		static const Strings kEnglish{
@@ -193,14 +209,22 @@ namespace LegSeatFix::I18n
 			"Enabled",
 			"Compensation strength",
 			"100 = fully cancel the offset (sits lowest).",
-			"0 = cancel {n}% of it (sits highest).",
+			"0 = no compensation at all (sits highest).",
 			"Lower the value if the buttocks sink into the seat.",
 			"Apply while riding",
 			"Riding has no ground contact, so this only shortens the legs",
 			"and raises the dangling feet.",
 			"Changes apply immediately and are saved to the ini.",
 			"See SKSE/LegSeatFix.log for details.",
-			"Language"
+			"Language",
+			"Lower body",
+			"Cancels the leg-bone offset so the pelvis lands on the seat.",
+			"Upper body",
+			"Lifts the torso back up so it stops sinking into tables.",
+			"Lift amount",
+			"How much of the pelvis drop the torso takes back.",
+			"Lean back",
+			"Tilting back covers the rest of the height gap with less waist stretch."
 		};
 
 		static const Strings kChineseSimplified{
@@ -209,14 +233,22 @@ namespace LegSeatFix::I18n
 			"启用",
 			"补偿强度",
 			"100 = 完全抵消偏移（坐得最低）。",
-			"0 = 抵消 {n}%（坐得最高）。",
+			"0 = 完全不抵消（坐得最高）。",
 			"臀部若陷进椅面，就把数值调低。",
 			"骑马时同样生效",
 			"骑马没有落地接触，此项只缩短小腿、",
 			"把下垂的双脚抬高。",
 			"改动立即生效并写回 ini。",
 			"详情见 SKSE/LegSeatFix.log。",
-			"界面语言"
+			"界面语言",
+			"下半身补偿",
+			"抵消腿部骨骼偏移，让骨盆落到椅面上。",
+			"上半身补偿",
+			"把上半身抬回去，避免陷进桌子。",
+			"抬升比例",
+			"骨盆下降量里由上半身承担多少。",
+			"后仰角度",
+			"后仰可以用倾角补回高度差，腰的拉伸更小。"
 		};
 
 		static const Strings kChineseTraditional{

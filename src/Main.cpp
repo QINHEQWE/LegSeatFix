@@ -28,6 +28,10 @@ namespace LegSeatFix
 			// 骨盆被 CME Body 压低多少，上半身就要抬高多少，否则上半身跟着下沉、
 			// 坐桌前会穿进桌面。代价是腰被拉长同样的量（约 4 单位 ≈ 6cm）。
 			bool			isSpine{ false };
+			// 脊椎的原始旋转矩阵：后仰是"在原姿势上叠加一个倾角"，
+			// 起身时必须还原成这个矩阵，否则会把预设/动画的姿势覆盖掉。
+			RE::NiMatrix3	originalRotate{};
+			bool			rotateSampled{ false };
 		};
 
 		std::vector<TrackedNode> g_nodes{};
@@ -256,6 +260,10 @@ namespace LegSeatFix
 		// 按第一/第三人称分别取，因为两棵树的节点是独立的。
 		float PelvisDrop(bool a_firstPerson, float a_compensation)
 		{
+			// 下半身补偿关掉时骨盆不会下降，上半身自然也不需要抬——否则会把身体整个顶高
+			if (!Config::GetSingleton().compensateLowerBody) {
+				return 0.0f;
+			}
 			for (const auto& n : g_nodes) {
 				if (n.isSpine || n.duplicateOf3P || !n.sampled) {
 					continue;
@@ -270,6 +278,39 @@ namespace LegSeatFix
 				return n.originalZ - TargetZ(n.originalZ, a_compensation);
 			}
 			return 0.0f;
+		}
+
+		// 绕 X 轴俯仰。正数在本地坐标系里让上半身向后倒，负数是前倾。
+		RE::NiMatrix3 PitchMatrix(float a_degrees)
+		{
+			const float rad = a_degrees * 0.017453292519943295f;
+			const float c = std::cos(rad);
+			const float s = std::sin(rad);
+
+			RE::NiMatrix3 m;	// 构造出来是单位阵
+			m.entry[1][1] = c;
+			m.entry[1][2] = -s;
+			m.entry[2][1] = s;
+			m.entry[2][2] = c;
+			return m;
+		}
+
+		// 把后仰角叠加到脊椎的原始旋转上。
+		// 必须基于 originalRotate 而不是当前值：每帧在上一帧结果上再乘会越转越多。
+		void ApplySpinePitch(RE::NiAVObject* a_node, TrackedNode& a_n, const Config& a_cfg)
+		{
+			if (!a_n.isSpine) {
+				return;
+			}
+			if (!a_n.rotateSampled) {
+				a_n.originalRotate = a_node->local.rotate;
+				a_n.rotateSampled = true;
+			}
+			if (std::abs(a_cfg.spinePitchDegrees) < 0.05f) {
+				a_node->local.rotate = a_n.originalRotate;
+				return;
+			}
+			a_node->local.rotate = a_n.originalRotate * PitchMatrix(a_cfg.spinePitchDegrees);
 		}
 
 		void ApplyCompensation(RE::PlayerCharacter* a_player)
@@ -303,17 +344,28 @@ namespace LegSeatFix
 					continue;
 				}
 
-				// 脊椎：把骨盆下降的量原样加回去，让上半身保持站立高度。
+				// 脊椎：把骨盆下降的量按比例加回去，让上半身尽量保持站立高度。
 				// 用的是 CME Spine（XPMSSE 的修正节点，动画不写它），
 				// 而不是 NPC Spine —— 后者被坐姿动画每帧重算，写进去 170ms 就被冲掉。
 				float target = 0.0f;
 				if (n.isSpine) {
-					const float drop = n.firstPerson ? drop1P : drop3P;
-					if (std::abs(drop) <= cfg.minOffset) {
+					if (!cfg.compensateUpperBody) {
 						continue;
 					}
-					target = n.originalZ + drop;
+					// 旋转和位移互相独立：抬升比例调到 0 时，后仰仍然应该生效。
+					if (!cfg.diagnosticOnly) {
+						ApplySpinePitch(node, n, cfg);
+					}
+					const float drop = n.firstPerson ? drop1P : drop3P;
+					const float lift = drop * (static_cast<float>(cfg.spineLiftPercent) / 100.0f);
+					if (std::abs(lift) <= cfg.minOffset) {
+						continue;	// 只做旋转，不动位移
+					}
+					target = n.originalZ + lift;
 				} else {
+					if (!cfg.compensateLowerBody) {
+						continue;
+					}
 					// 用原值判定"这个节点是否值得处理"，而不是当前值：
 					// 当前值可能已经是我们写入的补偿值，用它会误判成噪声而永久跳过。
 					if (std::abs(n.originalZ) <= cfg.minOffset) {
@@ -367,10 +419,14 @@ namespace LegSeatFix
 					continue;
 				}
 
-				// 脊椎是每帧写入的，没有 zeroed 标记；起身时写回一次原值即可，
-				// 之后的站立动画会接管这个节点。
+				// 脊椎：起身时把位移和旋转都还原成坐下前的值，
+				// 之后的站立动画会重新接管这个节点。
 				if (n.isSpine) {
 					node->local.translate.z = n.originalZ;
+					if (n.rotateSampled) {
+						node->local.rotate = n.originalRotate;
+						n.rotateSampled = false;
+					}
 					continue;
 				}
 

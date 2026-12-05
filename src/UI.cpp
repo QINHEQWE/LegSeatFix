@@ -70,6 +70,15 @@ namespace LegSeatFix
 			char buf[32]{};
 			std::snprintf(buf, sizeof(buf), "%d", CompensationToDial(cfg.compensation));
 			WritePrivateProfileStringA("General", "iCompensation", buf, p);
+
+			WritePrivateProfileStringA("General", "bCompensateLowerBody", cfg.compensateLowerBody ? "1" : "0", p);
+			WritePrivateProfileStringA("General", "bCompensateUpperBody", cfg.compensateUpperBody ? "1" : "0", p);
+
+			std::snprintf(buf, sizeof(buf), "%d", cfg.spineLiftPercent);
+			WritePrivateProfileStringA("General", "iSpineLiftPercent", buf, p);
+
+			std::snprintf(buf, sizeof(buf), "%.1f", cfg.spinePitchDegrees);
+			WritePrivateProfileStringA("General", "fSpinePitchDegrees", buf, p);
 		}
 
 		// 统一用 "%s" 转发，避免译文里出现 % 时被当成格式符
@@ -279,6 +288,45 @@ namespace LegSeatFix
 			ExpandPercentToken(t.compMin, static_cast<int>(kMinCompensation * 100.0f + 0.5f), minBuf, sizeof(minBuf));
 			TxtDim(minBuf);
 			TxtDim(t.compHint);
+			Sep();
+
+			// ---- 上下半身分开控制 ----
+			const auto& en = I18n::For(I18n::Lang::English);
+
+			if (g_api.Checkbox && g_api.Checkbox(I18n::Or(t.lowerBody, en.lowerBody), &cfg.compensateLowerBody)) {
+				SaveConfig();
+				RequestRestore();	// 关掉时把已经改过的腿骨写回去
+			}
+			TxtDim(I18n::Or(t.lowerBodyHint, en.lowerBodyHint));
+
+			if (g_api.Checkbox && g_api.Checkbox(I18n::Or(t.upperBody, en.upperBody), &cfg.compensateUpperBody)) {
+				SaveConfig();
+				RequestRestore();	// 关掉时把脊椎的位移和旋转一起还原
+			}
+			TxtDim(I18n::Or(t.upperBodyHint, en.upperBodyHint));
+			Sep();
+
+			// 抬升比例：骨盆下降量里由上半身承担多少
+			Txt(I18n::Or(t.spineLift, en.spineLift));
+			if (g_api.SliderFloat) {
+				float lift = static_cast<float>(cfg.spineLiftPercent);
+				if (g_api.SliderFloat("##spinelift", &lift, 0.0f, 100.0f, "%.0f", 0)) {
+					cfg.spineLiftPercent = std::clamp(static_cast<int>(lift + 0.5f), 0, 100);
+					SaveConfig();
+				}
+			}
+			TxtDim(I18n::Or(t.spineLiftHint, en.spineLiftHint));
+
+			// 后仰角度：负数为前倾，正数为后仰
+			Txt(I18n::Or(t.spinePitch, en.spinePitch));
+			if (g_api.SliderFloat) {
+				float pitch = cfg.spinePitchDegrees;
+				if (g_api.SliderFloat("##spinepitch", &pitch, -kMaxSpinePitch, kMaxSpinePitch, "%.1f", 0)) {
+					cfg.spinePitchDegrees = pitch;
+					SaveConfig();
+				}
+			}
+			TxtDim(I18n::Or(t.spinePitchHint, en.spinePitchHint));
 			Sep();
 
 			if (g_api.Checkbox && g_api.Checkbox(t.riding, &cfg.applyWhileRiding)) {

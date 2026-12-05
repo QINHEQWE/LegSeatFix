@@ -5,10 +5,12 @@
 
 namespace LegSeatFix
 {
-	// 补偿强度下限：滑块拉到 0 时仍然抵消的比例。低于这个值基本等于不修，
-	// 需要那样做时直接关 bEnabled。
-	// 菜单文案里的百分比由这个常量现算（见 UI.cpp 的 compMin 格式化），不要再写死数字。
-	inline constexpr float kMinCompensation = 0.60f;
+	// 补偿强度下限。0 表示滑块可以一路拉到"完全不补偿"，方便对比效果；
+	// 需要彻底停用时用 bEnabled，这里不再设下限。
+	inline constexpr float kMinCompensation = 0.00f;
+
+	// 上半身后仰的角度上限（度）。超过这个范围腰会明显变形，没有实用价值。
+	inline constexpr float kMaxSpinePitch = 10.0f;
 
 	// 版本号的唯一来源是 CMakeLists.txt 的 project(... VERSION x.y.z)。
 	// CMake 据此生成 Version.h（给代码）和 Version.rc（给 DLL 文件属性），
@@ -91,6 +93,21 @@ namespace LegSeatFix
 			// 骑乘时也补偿（默认关闭：骑马不是"浮空"，而是腿长导致脚垂得更低）
 			applyWhileRiding = GetPrivateProfileIntA("General", "bApplyWhileRiding", 0, p) != 0;
 
+			// 上下半身分开开关：只想要腿、或只想要上半身的人各取所需。
+			compensateLowerBody = GetPrivateProfileIntA("General", "bCompensateLowerBody", 1, p) != 0;
+			compensateUpperBody = GetPrivateProfileIntA("General", "bCompensateUpperBody", 1, p) != 0;
+
+			// 骨盆下降量有多少比例改由上半身承担（0 = 完全不抬，100 = 全抬）
+			spineLiftPercent = std::clamp(static_cast<int>(GetPrivateProfileIntA("General", "iSpineLiftPercent", 100, p)), 0, 100);
+
+			// 上半身后仰角度：用倾角补回一部分高度差，从而少拉腰
+			char pitchBuf[32]{};
+			GetPrivateProfileStringA("General", "fSpinePitchDegrees", "0.0", pitchBuf, sizeof(pitchBuf), p);
+			spinePitchDegrees = std::clamp(static_cast<float>(std::atof(pitchBuf)), -kMaxSpinePitch, kMaxSpinePitch);
+			if (!std::isfinite(spinePitchDegrees)) {
+				spinePitchDegrees = 0.0f;
+			}
+
 			// 界面语言：auto = 跟随系统语言；其余为强制代码（en/zhs/zht/ja/ko/de/fr/it/es/pl/ru/ptbr/pt/hu/tr/uk/ar）
 			char langBuf[32]{};
 			GetPrivateProfileStringA("General", "sLanguage", "auto", langBuf, sizeof(langBuf), p);
@@ -117,8 +134,9 @@ namespace LegSeatFix
 			}
 
 			SKSE::log::info(
-				"config: path={} enabled={} diagnosticOnly={} riding={} checkInterval={}ms reapplyInterval={}ms minOffset={:.3f} compensation={:.2f} rules={}",
-				iniPath, enabled, diagnosticOnly, applyWhileRiding, checkIntervalMs, reapplyIntervalMs, minOffset, compensation, rules.size());
+				"config: path={} enabled={} diagnosticOnly={} riding={} checkInterval={}ms reapplyInterval={}ms minOffset={:.3f} compensation={:.2f} lower={} upper={} lift={}% pitch={:.1f}deg rules={}",
+				iniPath, enabled, diagnosticOnly, applyWhileRiding, checkIntervalMs, reapplyIntervalMs, minOffset, compensation,
+				compensateLowerBody, compensateUpperBody, spineLiftPercent, spinePitchDegrees, rules.size());
 		}
 
 		[[nodiscard]] const std::string& GetIniPath() const noexcept { return iniPath; }
@@ -126,6 +144,10 @@ namespace LegSeatFix
 		bool				  enabled{ true };
 		bool				  diagnosticOnly{ false };
 		bool				  applyWhileRiding{ false };
+		bool				  compensateLowerBody{ true };	// 腿骨（CME Body / Calf / Thigh）
+		bool				  compensateUpperBody{ true };	// 脊椎（CME Spine）
+		int					  spineLiftPercent{ 100 };		// 骨盆下降量里由上半身承担的比例
+		float				  spinePitchDegrees{ 0.0f };	// 正数后仰，负数前倾
 		std::int64_t		  checkIntervalMs{ 150 };
 		std::int64_t		  reapplyIntervalMs{ 100 };
 		float				  minOffset{ 0.10f };
