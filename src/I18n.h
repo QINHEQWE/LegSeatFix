@@ -267,7 +267,16 @@ namespace LegSeatFix::I18n
 			"把下垂的雙腳抬高。",
 			"改動立即生效並寫回 ini。",
 			"詳情見 SKSE/LegSeatFix.log。",
-			"介面語言"
+			"介面語言",
+			"下半身補償",
+			"抵銷腿部骨骼偏移，讓骨盆落到椅面上。",
+			"上半身抬升",
+			"把上半身抬回站立高度，會拉長腰。",
+			"抬升比例",
+			"骨盆下降量裡由上半身承擔多少。",
+			"上半身後仰",
+			"後仰可以用傾角補回高度差，腰的拉伸更小。",
+			"上半身抬升需要先開啟下半身補償。"
 		};
 
 		static const Strings kJapanese{
@@ -283,7 +292,16 @@ namespace LegSeatFix::I18n
 			"垂れた足が持ち上がります。",
 			"変更は即時反映され、ini に保存されます。",
 			"詳細は SKSE/LegSeatFix.log を参照。",
-			"表示言語"
+			"表示言語",
+			"下半身の補正",
+			"脚の骨のオフセットを打ち消し、骨盤を座面に下ろします。",
+			"上半身の持ち上げ",
+			"上半身を立ち姿勢の高さに戻します。腰が伸びます。",
+			"持ち上げ量",
+			"骨盤の下がり分を上半身がどれだけ受け持つか。",
+			"上半身の後傾",
+			"後傾すると角度で高さの差を埋めるので、腰の変形が少なくなります。",
+			"上半身の持ち上げには下半身の補正が必要です。"
 		};
 
 		static const Strings kKorean{
@@ -299,7 +317,16 @@ namespace LegSeatFix::I18n
 			"늘어진 발이 올라갑니다.",
 			"변경 사항은 즉시 적용되고 ini에 저장됩니다.",
 			"자세한 내용은 SKSE/LegSeatFix.log 참고.",
-			"언어"
+			"언어",
+			"하체 보정",
+			"다리 뼈 오프셋을 상쇄해 골반이 좌면에 닿도록 합니다.",
+			"상체 들어올리기",
+			"상체를 서 있는 높이로 되돌립니다. 허리가 길어집니다.",
+			"들어올림 비율",
+			"골반이 내려간 만큼 상체가 얼마나 되돌릴지.",
+			"상체 젖히기",
+			"뒤로 젖히면 각도로 높이 차를 메우므로 허리 변형이 적습니다.",
+			"상체 들어올리기는 하체 보정이 먼저 필요합니다."
 		};
 
 		static const Strings kGerman{
@@ -315,7 +342,16 @@ namespace LegSeatFix::I18n
 			"und die herabhängenden Füße angehoben.",
 			"Änderungen wirken sofort und werden in die ini geschrieben.",
 			"Details siehe SKSE/LegSeatFix.log.",
-			"Sprache"
+			"Sprache",
+			"Unterkörper",
+			"Hebt den Bein-Knochenversatz auf, damit das Becken auf dem Sitz landet.",
+			"Oberkörper anheben",
+			"Hebt den Oberkörper auf Stehhöhe. Verlängert die Taille.",
+			"Anhebung",
+			"Wie viel des Beckenabsinkens der Oberkörper zurücknimmt.",
+			"Oberkörper lehnen",
+			"Zurücklehnen überbrückt den Rest der Höhendifferenz mit weniger Taille-Streckung.",
+			"Oberkörper anheben erfordert Unterkörper-Ausgleich."
 		};
 
 		static const Strings kFrench{
@@ -331,7 +367,16 @@ namespace LegSeatFix::I18n
 			"et remonte les pieds pendants.",
 			"Les changements s'appliquent immédiatement et sont enregistrés dans l'ini.",
 			"Détails dans SKSE/LegSeatFix.log.",
-			"Langue"
+			"Langue",
+			"Bas du corps",
+			"Annule le décalage des os des jambes pour que le bassin repose sur l'assise.",
+			"Haut du corps",
+			"Remonte le torse à hauteur debout. Allonge la taille.",
+			"Quantité de levée",
+			"Part de la descente du bassin reprise par le torse.",
+			"Inclinaison du haut du corps",
+			"Se pencher en arrière comble l'écart de hauteur avec moins d'étirement de la taille.",
+			"La levée du haut du corps nécessite la compensation du bas du corps."
 		};
 
 		static const Strings kItalian{
@@ -347,7 +392,16 @@ namespace LegSeatFix::I18n
 			"e solleva i piedi penzolanti.",
 			"Le modifiche hanno effetto immediato e vengono salvate nell'ini.",
 			"Dettagli in SKSE/LegSeatFix.log.",
-			"Lingua"
+			"Lingua",
+			"Parte inferiore",
+			"Annulla lo scostamento delle ossa delle gambe così il bacino si posa sul sedile.",
+			"Parte superiore",
+			"Rialza il busto all'altezza in piedi. Allunga la vita.",
+			"Quantità di sollevamento",
+			"Quanto dell'abbassamento del bacino il busto recupera.",
+			"Inclinazione del busto",
+			"Inclinarsi indietro copre il dislivello con meno allungamento della vita.",
+			"Il sollevamento della parte superiore richiede la compensazione di quella inferiore."
 		};
 
 		static const Strings kSpanish{
@@ -363,7 +417,16 @@ namespace LegSeatFix::I18n
 			"y eleva los pies colgantes.",
 			"Los cambios se aplican al instante y se guardan en el ini.",
 			"Detalles en SKSE/LegSeatFix.log.",
-			"Idioma"
+			"Idioma",
+			"Parte inferior",
+			"Anula el desfase de los huesos de las piernas para que la pelvis se apoye en el asiento.",
+			"Parte superior",
+			"Sube el torso a la altura de pie. Alarga la cintura.",
+			"Cantidad de elevación",
+			"Cuánto del descenso de la pelvis recupera el torso.",
+			"Inclinación del torso",
+			"Echarse atrás cubre la diferencia de altura con menos estiramiento de cintura.",
+			"La elevación de la parte superior requiere la compensación de la inferior."
 		};
 
 		static const Strings kPolish{
@@ -379,7 +442,16 @@ namespace LegSeatFix::I18n
 			"i podnosi zwisające stopy.",
 			"Zmiany działają natychmiast i są zapisywane w ini.",
 			"Szczegóły w SKSE/LegSeatFix.log.",
-			"Język"
+			"Język",
+			"Dolna część ciała",
+			"Anuluje przesunięcie kości nóg, aby miednica osiadła na siedzisku.",
+			"Górna część ciała",
+			"Podnosi tułów do wysokości stojącej. Wydłuża talię.",
+			"Wielkość podniesienia",
+			"Jaką część opadnięcia miednicy przejmuje tułów.",
+			"Pochylenie tułowia",
+			"Odchylenie do tyłu niweluje różnicę wysokości mniejszym rozciągnięciem talii.",
+			"Podniesienie górnej części wymaga kompensacji dolnej."
 		};
 
 		static const Strings kRussian{
@@ -395,7 +467,16 @@ namespace LegSeatFix::I18n
 			"а свисающие ступни поднимаются.",
 			"Изменения применяются сразу и сохраняются в ini.",
 			"Подробности в SKSE/LegSeatFix.log.",
-			"Язык"
+			"Язык",
+			"Нижняя часть тела",
+			"Убирает смещение костей ног, чтобы таз опустился на сиденье.",
+			"Верхняя часть тела",
+			"Поднимает торс до высоты стоя. Удлиняет талию.",
+			"Величина подъёма",
+			"Какую часть просадки таза компенсирует торс.",
+			"Наклон торса",
+			"Наклон назад закрывает разницу высоты с меньшим растяжением талии.",
+			"Для подъёма верхней части нужна компенсация нижней."
 		};
 
 		static const Strings kPortugueseBrazil{
@@ -411,7 +492,16 @@ namespace LegSeatFix::I18n
 			"e levanta os pés pendurados.",
 			"As alterações têm efeito imediato e são salvas no ini.",
 			"Detalhes em SKSE/LegSeatFix.log.",
-			"Idioma"
+			"Idioma",
+			"Parte inferior",
+			"Anula o deslocamento dos ossos das pernas para a pelve assentar no assento.",
+			"Parte superior",
+			"Eleva o tronco à altura de pé. Alonga a cintura.",
+			"Quantidade de elevação",
+			"Quanto do abaixamento da pelve o tronco recupera.",
+			"Inclinação do tronco",
+			"Inclinar para trás cobre a diferença de altura com menos alongamento da cintura.",
+			"A elevação da parte superior exige a compensação da inferior."
 		};
 
 		static const Strings kPortuguesePortugal{
@@ -427,7 +517,16 @@ namespace LegSeatFix::I18n
 			"e eleva os pés pendentes.",
 			"As alterações aplicam-se de imediato e são guardadas no ini.",
 			"Detalhes em SKSE/LegSeatFix.log.",
-			"Idioma"
+			"Idioma",
+			"Parte inferior",
+			"Anula o desvio dos ossos das pernas para a bacia assentar no assento.",
+			"Parte superior",
+			"Eleva o tronco à altura de pé. Alonga a cintura.",
+			"Quantidade de elevação",
+			"Quanto do abaixamento da bacia o tronco recupera.",
+			"Inclinação do tronco",
+			"Inclinar para trás cobre a diferença de altura com menos alongamento da cintura.",
+			"A elevação da parte superior exige a compensação da inferior."
 		};
 
 		static const Strings kHungarian{
@@ -443,7 +542,16 @@ namespace LegSeatFix::I18n
 			"a lógó lábak pedig felemelkednek.",
 			"A módosítások azonnal életbe lépnek, és beíródnak az ini fájlba.",
 			"Részletek: SKSE/LegSeatFix.log.",
-			"Nyelv"
+			"Nyelv",
+			"Alsó test",
+			"Semlegesíti a lábcsonthoz tartozó eltolást, hogy a medence az ülőkére kerüljön.",
+			"Felső test",
+			"Felemeli a törzset álló magasságra. Megnyújtja a derekat.",
+			"Emelés mértéke",
+			"A medence süllyedésének mekkora részét veszi át a törzs.",
+			"Törzs hátradöntése",
+			"A hátradőlés szöggel hidalja át a magasságkülönbséget, kevesebb deréknyúlással.",
+			"A felső test emeléséhez alsó test kompenzáció kell."
 		};
 
 		static const Strings kTurkish{
@@ -459,7 +567,16 @@ namespace LegSeatFix::I18n
 			"ve sarkan ayakları yukarı kaldırır.",
 			"Değişiklikler anında uygulanır ve ini dosyasına yazılır.",
 			"Ayrıntılar: SKSE/LegSeatFix.log.",
-			"Dil"
+			"Dil",
+			"Alt gövde",
+			"Bacak kemiği kaymasını iptal ederek leğen kemiğinin oturağa oturmasını sağlar.",
+			"Üst gövde",
+			"Gövdeyi ayakta durma yüksekliğine kaldırır. Beli uzatır.",
+			"Kaldırma miktarı",
+			"Leğen kemiği düşüşünün ne kadarını gövdenin geri aldığı.",
+			"Üst gövde eğimi",
+			"Geriye yaslanmak yükseklik farkını daha az bel gerginliğiyle kapatır.",
+			"Üst gövde kaldırma için alt gövde telafisi gerekir."
 		};
 
 		static const Strings kUkrainian{
@@ -475,7 +592,16 @@ namespace LegSeatFix::I18n
 			"а звисаючі ступні піднімаються.",
 			"Зміни застосовуються одразу й зберігаються в ini.",
 			"Подробиці в SKSE/LegSeatFix.log.",
-			"Мова"
+			"Мова",
+			"Нижня частина тіла",
+			"Скасовує зміщення кісток ніг, щоб таз сів на сидіння.",
+			"Верхня частина тіла",
+			"Піднімає торс до висоти стояння. Подовжує талію.",
+			"Величина підйому",
+			"Яку частину просідання таза компенсує торс.",
+			"Нахил торса",
+			"Нахил назад закриває різницю висоти з меншим розтягом талії.",
+			"Для підйому верхньої частини потрібна компенсація нижньої."
 		};
 
 		static const Strings kArabic{
@@ -491,7 +617,16 @@ namespace LegSeatFix::I18n
 			"ويرفع القدمين المتدليتين.",
 			"تُطبَّق التغييرات فورًا وتُحفظ في ملف ini.",
 			"التفاصيل في SKSE/LegSeatFix.log.",
-			"اللغة"
+			"اللغة",
+			"الجزء السفلي",
+			"يلغي إزاحة عظام الساقين حتى تستقر الحوض على المقعد.",
+			"الجزء العلوي",
+			"يرفع الجذع إلى ارتفاع الوقوف. يطيل الخصر.",
+			"مقدار الرفع",
+			"كم من انخفاض الحوض يستعيده الجذع.",
+			"ميل الجزء العلوي",
+			"الميل للخلف يغطي فرق الارتفاع بتمدد أقل للخصر.",
+			"رفع الجزء العلوي يتطلب تعويض الجزء السفلي."
 		};
 
 		switch (a_lang) {

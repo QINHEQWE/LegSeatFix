@@ -9,8 +9,9 @@ namespace LegSeatFix
 	// 需要彻底停用时用 bEnabled，这里不再设下限。
 	inline constexpr float kMinCompensation = 0.00f;
 
-	// 上半身后仰的角度上限（度）。超过这个范围腰会明显变形，没有实用价值。
-	inline constexpr float kMaxSpinePitch = 10.0f;
+	// 上半身后仰的角度上限（度）。20 度已经能让躯干明显远离桌面，
+	// 再大就会看出腰部弯折，没有实用价值。
+	inline constexpr float kMaxSpinePitch = 20.0f;
 
 	// 版本号的唯一来源是 CMakeLists.txt 的 project(... VERSION x.y.z)。
 	// CMake 据此生成 Version.h（给代码）和 Version.rc（给 DLL 文件属性），

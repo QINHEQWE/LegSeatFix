@@ -253,7 +253,6 @@ namespace LegSeatFix
 
 			static const std::string kTitle = std::string("LegSeatFix ") + kVersionString;
 			Txt(kTitle.c_str());
-			Sep();
 			TxtDim(t.desc1);
 			TxtDim(t.desc2);
 			Sep();
@@ -285,7 +284,6 @@ namespace LegSeatFix
 
 			// 强度滑块只在腿骨补偿开启时显示：关掉后它没有任何作用，显示出来只会让人误解
 			if (cfg.compensateLowerBody) {
-				Txt(t.compensation);
 				if (g_api.SliderFloat) {
 					// 刻度 0-100 与 ini 的 iCompensation 完全一致，映射由 Config.h 的两个纯函数负责
 					float dial = static_cast<float>(CompensationToDial(cfg.compensation));
@@ -294,10 +292,12 @@ namespace LegSeatFix
 						SaveConfig();
 					}
 				}
-				TxtDim(t.compFull);
-				char minBuf[192]{};
+				// 两端含义合成一行，比原来三行灰字紧凑
+				char compBuf[256]{};
+				char minBuf[128]{};
 				ExpandPercentToken(t.compMin, static_cast<int>(kMinCompensation * 100.0f + 0.5f), minBuf, sizeof(minBuf));
-				TxtDim(minBuf);
+				std::snprintf(compBuf, sizeof(compBuf), "%s  %s", t.compFull, minBuf);
+				TxtDim(compBuf);
 				TxtDim(t.compHint);
 			}
 			Sep();
@@ -351,8 +351,10 @@ namespace LegSeatFix
 					}
 				}
 			}
-			TxtDim(t.ridingHint1);
-			TxtDim(t.ridingHint2);
+			// 骑乘的两行说明合成一行
+			char ridingBuf[256]{};
+			std::snprintf(ridingBuf, sizeof(ridingBuf), "%s%s", t.ridingHint1, t.ridingHint2);
+			TxtDim(ridingBuf);
 			Sep();
 
 			// 界面语言：下拉框，默认 Auto（跟随系统）
