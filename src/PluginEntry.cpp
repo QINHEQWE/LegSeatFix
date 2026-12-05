@@ -7,10 +7,10 @@ extern "C" DLLEXPORT bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_s
 {
 	SKSE::Init(a_skse);
 
-	auto& cfg = LegSeatFix::Config::GetSingleton();
+	auto& cfg = LongLegSeatedFix::Config::GetSingleton();
 	cfg.Load();
 
-	SKSE::log::info("LegSeatFix {} loaded (leg-bone Z offset at furniture)", LegSeatFix::kVersionString);
+	SKSE::log::info("LongLegSeatedFix {} loaded (leg-bone Z offset at furniture)", LongLegSeatedFix::kVersionString);
 
 	const auto messaging = SKSE::GetMessagingInterface();
 	if (!messaging) {
@@ -33,8 +33,8 @@ extern "C" DLLEXPORT bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_s
 			}
 
 			SKSE::log::info("runtime {} / installing hooks", REL::Module::get().version().string("."));
-			LegSeatFix::Install();
-			LegSeatFix::InstallUI();
+			LongLegSeatedFix::Install();
+			LongLegSeatedFix::InstallUI();
 		})) {
 		SKSE::log::error("failed to register messaging listener - plugin stays loaded but hooks not installed");
 		// 不返回 false：插件本体已成功初始化，只是没有 DataLoaded 回调。
@@ -47,8 +47,8 @@ extern "C" DLLEXPORT bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_s
 
 extern "C" DLLEXPORT constinit SKSE::PluginVersionData SKSEPlugin_Version = []() noexcept {
 	SKSE::PluginVersionData v;
-	v.PluginVersion({ LegSeatFix::kVersionMajor, LegSeatFix::kVersionMinor, LegSeatFix::kVersionPatch });
-	v.PluginName("LegSeatFix");
+	v.PluginVersion({ LongLegSeatedFix::kVersionMajor, LongLegSeatedFix::kVersionMinor, LongLegSeatedFix::kVersionPatch });
+	v.PluginName("LongLegSeatedFix");
 	v.AuthorName("Jiaye");
 	v.UsesNoStructs();
 	v.UsesAddressLibrary();

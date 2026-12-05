@@ -2,7 +2,7 @@
 #include "Config.h"
 #include "Main.h"
 
-namespace LegSeatFix
+namespace LongLegSeatedFix
 {
 	namespace
 	{
@@ -723,7 +723,7 @@ namespace LegSeatFix
 		g_nodes.push_back(TrackedNode{ .name = "CME Spine [Spn0]", .firstPerson = true, .isSpine = true });
 
 		PlayerUpdateHook::Install();
-		SKSE::log::info("LegSeatFix {} installed (diagnostic={}) nodes={}", kVersionString, cfg.diagnosticOnly, g_nodes.size());
+		SKSE::log::info("LongLegSeatedFix {} installed (diagnostic={}) nodes={}", kVersionString, cfg.diagnosticOnly, g_nodes.size());
 	}
 
 	void RequestRestore()

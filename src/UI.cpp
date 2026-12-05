@@ -7,7 +7,7 @@
 // SKSE Menu Framework 从 V2 起不再以独立 imgui.dll 形式分发，
 // ImGui 已并入 SKSEMenuFramework.dll。因此这里不链接任何导入库，
 // 全部通过 GetProcAddress 动态解析，缺少菜单框架时静默跳过。
-namespace LegSeatFix
+namespace LongLegSeatedFix
 {
 	namespace
 	{
@@ -251,7 +251,7 @@ namespace LegSeatFix
 			const auto& t = I18n::Get();
 			auto&		cfg = Config::GetSingleton();
 
-			static const std::string kTitle = std::string("LegSeatFix ") + kVersionString;
+			static const std::string kTitle = std::string("LongLegSeatedFix ") + kVersionString;
 			Txt(kTitle.c_str());
 			TxtDim(t.desc1);
 			TxtDim(t.desc2);
@@ -433,7 +433,7 @@ namespace LegSeatFix
 			SKSE::log::warn("font measurement symbols incomplete; combo width falls back to estimate");
 		}
 
-		g_addSectionItem("LegSeatFix/General", &Render);
-		SKSE::log::info("menu registered under LegSeatFix/General");
+		g_addSectionItem("LongLegSeatedFix/General", &Render);
+		SKSE::log::info("menu registered under LongLegSeatedFix/General");
 	}
 }

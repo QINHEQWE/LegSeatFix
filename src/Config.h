@@ -3,7 +3,7 @@
 #include "pch.h"
 #include "Version.h"	// 由 CMake 生成（build/generated/Version.h），不要手写同名文件
 
-namespace LegSeatFix
+namespace LongLegSeatedFix
 {
 	// 补偿强度下限。0 表示滑块可以一路拉到"完全不补偿"，方便对比效果；
 	// 需要彻底停用时用 bEnabled，这里不再设下限。
@@ -16,10 +16,10 @@ namespace LegSeatFix
 	// 版本号的唯一来源是 CMakeLists.txt 的 project(... VERSION x.y.z)。
 	// CMake 据此生成 Version.h（给代码）和 Version.rc（给 DLL 文件属性），
 	// 所以日志、菜单标题、右键属性、SKSE 看到的版本不可能互相不一致。
-	inline constexpr int		 kVersionMajor	= LEGSEATFIX_VERSION_MAJOR;
-	inline constexpr int		 kVersionMinor	= LEGSEATFIX_VERSION_MINOR;
-	inline constexpr int		 kVersionPatch	= LEGSEATFIX_VERSION_PATCH;
-	inline constexpr const char* kVersionString = LEGSEATFIX_VERSION_STRING;
+	inline constexpr int		 kVersionMajor	= LONGLEGSEATEDFIX_VERSION_MAJOR;
+	inline constexpr int		 kVersionMinor	= LONGLEGSEATEDFIX_VERSION_MINOR;
+	inline constexpr int		 kVersionPatch	= LONGLEGSEATEDFIX_VERSION_PATCH;
+	inline constexpr const char* kVersionString = LONGLEGSEATEDFIX_VERSION_STRING;
 
 	// ini 与滑块统一使用 0-100 的刻度：0 = 只抵消 60%（坐得最高），100 = 完全抵消（坐得最低）
 	inline float DialToCompensation(int a_dial)
@@ -55,7 +55,7 @@ namespace LegSeatFix
 			char exeBuf[MAX_PATH]{};
 			GetModuleFileNameA(nullptr, exeBuf, MAX_PATH);
 			const std::filesystem::path exeDir = std::filesystem::path(exeBuf).parent_path();
-			iniPath = (exeDir / "Data" / "SKSE" / "Plugins" / "LegSeatFix.ini").string();
+			iniPath = (exeDir / "Data" / "SKSE" / "Plugins" / "LongLegSeatedFix.ini").string();
 
 			const char* p = iniPath.c_str();
 

@@ -2,7 +2,7 @@
 
 #include "pch.h"
 
-namespace LegSeatFix
+namespace LongLegSeatedFix
 {
 	void Install();
 

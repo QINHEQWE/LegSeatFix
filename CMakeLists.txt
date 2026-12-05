@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(LegSeatFix VERSION 1.0.1 LANGUAGES CXX)
+project(LongLegSeatedFix VERSION 1.1.0 LANGUAGES CXX)
 
 # 版本号的唯一来源就是上面这行 project(... VERSION x.y.z)。
 # 下面两个 configure_file 把它同时铺进 C++ 代码和 DLL 文件属性，
@@ -31,7 +31,7 @@ add_library(${PROJECT_NAME} SHARED
 target_include_directories(${PROJECT_NAME} PRIVATE src "${GENERATED_DIR}")
 target_link_libraries(${PROJECT_NAME} PRIVATE CommonLibSSE::CommonLibSSE)
 
-set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "LegSeatFix")
+set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "LongLegSeatedFix")
 
 if(MSVC)
     # CMAKE_CXX_STANDARD 23 已负责 /std 选项，此处不再重复指定
