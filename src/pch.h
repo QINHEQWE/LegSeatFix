@@ -26,7 +26,9 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <cwchar>
 #include <filesystem>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <vector>

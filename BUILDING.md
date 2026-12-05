@@ -1,4 +1,4 @@
-# Building LegSeatFix
+# Building LongLegSeatedFix
 
 Everything needed to compile the plugin from source. Written for people who
 clone the repository, not for players — players only need the released DLL.
@@ -6,10 +6,10 @@ clone the repository, not for players — players only need the released DLL.
 ## Repository layout
 
 ```
-LegSeatFix/
-├─ src/                     ~1670 lines, 9 files
+LongLegSeatedFix/
+├─ src/                     9 files
 │  ├─ PluginEntry.cpp       SKSE entry point: config, messaging, version data
-│  ├─ Config.h              ini parsing, dial<->compensation math, version constants
+│  ├─ Config.h              ini parsing (Unicode paths), dial<->compensation math, version constants
 │  ├─ Main.h / Main.cpp     core: vtable hook, polling, sampling, bone writes
 │  ├─ UI.h  / UI.cpp        menu: resolves SKSEMenuFramework symbols at runtime
 │  ├─ I18n.h                18 language tables
@@ -19,7 +19,7 @@ LegSeatFix/
 │  ├─ Version.h.in          generated into build/generated/Version.h
 │  └─ Version.rc.in         generated into build/generated/Version.rc
 ├─ extern/CommonLibSSE-NG   dependency source, unmodified (GPL-3.0 + exceptions)
-├─ LegSeatFix.ini           ini template shipped with releases
+├─ LongLegSeatedFix.ini     ini template shipped with releases
 ├─ README.md                mod description (Nexus)
 └─ CMakeLists.txt / vcpkg.json
 ```
@@ -32,7 +32,7 @@ dependency, and the plugin would fail to load with SKSE error 126 for anyone who
 not have it installed — which defeats the whole point of the optional menu.
 
 **The version number that reaches the binary lives in exactly one place**:
-`project(LegSeatFix VERSION x.y.z)` in `CMakeLists.txt`. CMake expands it into
+`project(LongLegSeatedFix VERSION x.y.z)` in `CMakeLists.txt`. CMake expands it into
 `Version.h` (used by the plugin version data, log lines and menu title) and
 `Version.rc` (the DLL's file properties), so those can never disagree. Bump the
 number, reconfigure, rebuild — nothing else.
@@ -41,18 +41,19 @@ number, reconfigure, rebuild — nothing else.
 only; it never reaches the DLL. Keep it in step for tidiness.
 
 `build/` is not tracked. A full build produces roughly 1.4 GB of object files
-because CommonLibSSE-NG is compiled from source (499 translation units).
+because CommonLibSSE-NG is compiled from source.
 
 ## Reading order
 
-1. `PluginEntry.cpp` — 60 lines, shows how SKSE loads the plugin
+1. `PluginEntry.cpp` — shows how SKSE loads the plugin and the legacy-DLL warning
 2. `Config.h` — where every tunable comes from; `DialToCompensation` maps the
-   0-100 UI dial onto the internal 0.60-1.00 range
+   0-100 UI dial onto the internal 0.00-1.00 range
 3. `Main.cpp` — the core, four parts worth reading:
    - `RefreshRoots` / `DropNodePointers` / `ResetAll` — pointer invalidation on 3D rebuild
-   - `ResampleNodes` — samples only when `!sampled`, so a compensation value is never mistaken for the original
+   - `ResampleNodes` — re-reads the standing value on every sit unless the node still holds our own residue
    - `ApplyCompensation` — computes and writes the target Z
    - `Poll` — the state machine (sit / stand / rebuild / disabled)
+   - `ApplySpinePitchStandalone` / `ApplySpineLiftStandalone` — upper-body correction, standing-pose baseline, no cross-frame node cache
 4. `UI.cpp` — every menu symbol is resolved with `GetProcAddress`, so the
    plugin works without SKSE Menu Framework
 5. `I18n.h` — plain lookup tables
@@ -64,9 +65,12 @@ cannot be called through a normal `ImVec2` return convention).
 ## Toolchain
 
 - Visual Studio 2022 with the C++ workload (MSVC 14.4x)
-- CMake 3.21+, Ninja
+- CMake 3.21+
 - vcpkg providing `spdlog`, `fmt`, `directxtk`, `directxmath`
 - CommonLibSSE-NG at `extern/CommonLibSSE-NG` (already vendored here)
+
+The checked-in `build/` uses the **Visual Studio 17 2022** generator. Ninja also
+works; the output directory differs (`build/Release/` vs `build/`).
 
 Run everything from an **x64 Native Tools Command Prompt for VS 2022** — a plain
 PowerShell session has no `cl.exe` on `PATH`.
@@ -83,30 +87,32 @@ taken from `packages/`.
 
 ## Configure and build
 
+With `VCPKG_ROOT` set, `CMakeLists.txt` selects the vcpkg toolchain and the
+static triplet automatically:
+
 ```bat
-set VCPKG=C:\dev\vcpkg
-set ST=%VCPKG%\installed\x64-windows-static
-cmake -S . -B build -G Ninja ^
-  -DCMAKE_BUILD_TYPE=Release ^
-  -DCMAKE_PREFIX_PATH=%ST% ^
-  -Dspdlog_DIR=%ST%\share\spdlog ^
-  -Dfmt_DIR=%ST%\share\fmt ^
-  -Ddirectxtk_DIR=%VCPKG%\packages\directxtk_x64-windows-static\share\directxtk ^
-  -Ddirectxmath_DIR=%VCPKG%\packages\directxmath_x64-windows-static\share\directxmath ^
+set VCPKG_ROOT=C:\dev\vcpkg
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 ^
   -DBUILD_TESTS=OFF -DENABLE_SKYRIM_VR=OFF
-cmake --build build -- -j 2
+cmake --build build --config Release
 ```
 
-`-j 2` is intentional. Compiling CommonLibSSE-NG fully parallel occasionally
-kills `cl.exe` with `0xC0000374` (heap corruption) on memory-constrained
-machines; two jobs are slower but reliable.
+A full first build takes a while because CommonLibSSE-NG is compiled from
+source. For Ninja, use a single-config build directory:
 
-Output: `build\LegSeatFix.dll`.
+```bat
+cmake -S . -B build-ninja -G Ninja -DCMAKE_BUILD_TYPE=Release ^
+  -DBUILD_TESTS=OFF -DENABLE_SKYRIM_VR=OFF
+cmake --build build-ninja
+```
+
+Output: `build\Release\LongLegSeatedFix.dll` (Visual Studio) or
+`build-ninja\LongLegSeatedFix.dll` (Ninja).
 
 ## Verifying the artifact
 
 ```bat
-dumpbin /DEPENDENTS build\LegSeatFix.dll
+dumpbin /DEPENDENTS build\Release\LongLegSeatedFix.dll
 ```
 
 The list must be `KERNEL32.dll`, `ole32.dll`, `VERSION.dll`, `USER32.dll`,
@@ -114,7 +120,7 @@ The list must be `KERNEL32.dll`, `ole32.dll`, `VERSION.dll`, `USER32.dll`,
 `VCRUNTIME140.dll` means the build will not load in game.
 
 ```bat
-dumpbin /EXPORTS build\LegSeatFix.dll
+dumpbin /EXPORTS build\Release\LongLegSeatedFix.dll
 ```
 
 Must show `SKSEPlugin_Load` and `SKSEPlugin_Version`. The plugin deliberately
@@ -124,33 +130,38 @@ does not export `SKSEPlugin_Query` — that export is obsolete in current SKSE.
 
 ```
 <ModOrganizer mod folder>/SKSE/Plugins/
-├─ LegSeatFix.dll
-└─ LegSeatFix.ini
+├─ LongLegSeatedFix.dll
+└─ LongLegSeatedFix.ini
 ```
 
-SKSE loads plugins once at startup, so the game must be restarted after
-replacing the DLL.
+If upgrading from 1.0.x, delete the old `LegSeatFix.dll` and `LegSeatFix.ini`
+first; SKSE would otherwise load both DLLs. SKSE loads plugins once at startup,
+so the game must be restarted after replacing the DLL.
 
 ## Runtime log
 
 ```
-Documents/My Games/Skyrim Special Edition/SKSE/LegSeatFix.log
+Documents/My Games/Skyrim Special Edition/SKSE/LongLegSeatedFix.log
 ```
 
 The log is truncated on every launch — read it before restarting the game.
 
 | Line | Meaning |
 |---|---|
-| `LegSeatFix 1.0.1 loaded` | plugin loaded |
-| `config: ... compensation=0.96 rules=10` | ini parsed |
+| `LongLegSeatedFix 1.1.0 loaded` | plugin loaded |
+| `config: ... compensation=0.65 rules=10` | ini parsed |
+| `config file not found: ...` | using built-in defaults; check the path |
+| `legacy LegSeatFix.dll is still present` | remove the old 1.0.x DLL |
 | `ui language: zhs` | detected UI language |
-| `menu registered under LegSeatFix/General` | menu hook installed |
-| `=== SIT ENTER ===` / `=== SIT EXIT ===` | sit / stand transitions |
-| `apply: ... 5.0000 -> 0.0000 (comp 96%)` | value actually written |
-| `restore: ... 0.0000 -> 5.0000` | value restored on standing |
+| `menu registered under LongLegSeatedFix/General` | menu hook installed |
+| `=== SIT ENTER (from WaitingForSitAnim) ===` / `=== SIT EXIT ===` | sit / stand transitions |
+| `apply: ... 5.0000 -> 1.7500 (comp 65%)` | value actually written |
+| `restore: ... 1.7500 -> 5.0000` | value restored on standing |
+| `force restore: ...` | menu toggle or disable asked for an immediate restore |
+| `spine pitch/lift skipped: no standing baseline` | 3D rebuilt while seated; upper-body correction waits for the next sit |
 | `baseline changed: ... 22.0000 -> 5.0000` | the node's standing value changed (RaceMenu preset switch, another bone mod); the old baseline is discarded and the new one adopted |
-| `external write while seated: ...` | another plugin wrote the node mid-sit; this node is released until the next sit rather than fought over |
-| `restore skipped: ... holds X, ours was Y` | the node no longer holds our value, so the cached original is stale and is **not** written back |
+| `external write while seated: ...` | another plugin wrote a leg node mid-sit; this node is released until the next sit rather than fought over |
+| `restore skipped: ... holds X, ours was Y` | the leg node no longer holds our value, so the cached original is stale and is **not** written back |
 | `main 3D root changed, full reset` | 3D rebuild (equipment, load, race menu) |
 
 ## Troubleshooting
@@ -160,12 +171,22 @@ The log is truncated on every launch — read it before restarting the game.
 | `couldn't load plugin ... (126)` | missing DLL dependency — see the static triplet note above |
 | Plugin loaded, nothing happens when seated | no CME node had `|Z| > fMinOffset`; check `resample` lines with `bDiagnosticOnly = 1` |
 | Menu missing | SKSE Menu Framework not installed, or its exports changed — the log names the missing symbol |
-| Legs stay short after standing | a restore was interrupted; set `bEnabled = 0` and back to `1`, or reload the save |
+| Bones stay modified after standing | a restore was interrupted; set `bEnabled = 0` and back to `1`, or reload the save |
+| Two plugins writing the same nodes | old `LegSeatFix.dll` still present — delete it |
 
 ## Design notes
 
-- Node list is fixed in `Config.h` (five CME nodes, third and first person).
+- Node list is fixed in `Config.h` (five CME leg nodes, third and first person).
   Supporting a different skeleton scheme means editing that list.
+- The upper-body correction writes `CME Spine [Spn0]`; its baseline is the
+  standing pose. It is intentionally not part of the leg conflict state machine
+  because the spine is animated every frame.
+- The upper-body correction is last-writer-wins. SKSE vfunc hooks chain, so the
+  last installer's post-Update write runs last: place this plugin after other
+  CME Spine writers. If the lean flickers, disable `bSpinePitch`.
+- Config scalars are `std::atomic`: the menu may run on the render thread while
+  `Poll` reads them on the game thread.
+- The config path uses wide Win32 APIs, so non-ASCII install directories work.
 - Only the player is processed; NPC bodies come from OBody BodySlide morphs,
   which carry no bone offsets.
 - The plugin never reads `.jslot` files and never calls RaceMenu. It only looks

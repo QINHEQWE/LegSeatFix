@@ -17,6 +17,8 @@ endif()
 
 project(LongLegSeatedFix VERSION 1.1.0 LANGUAGES CXX)
 
+option(BUILD_PLUGIN_TESTS "Build host-side tuning tests (no SKSE dependency)" OFF)
+
 # 版本号的唯一来源就是上面这行 project(... VERSION x.y.z)。
 # 下面两个 configure_file 把它同时铺进 C++ 代码和 DLL 文件属性，
 # 这样日志、菜单标题、右键属性、SKSE 看到的版本不可能互相不一致。
@@ -56,4 +58,15 @@ if(MSVC)
         /W4 /permissive- /utf-8 /Zc:preprocessor
         "/FI${CMAKE_CURRENT_SOURCE_DIR}/src/BuildCompat.h"
     )
+endif()
+
+if(BUILD_PLUGIN_TESTS)
+    enable_testing()
+    add_executable(LongLegSeatedFixTests tests/TuningTests.cpp)
+    target_include_directories(LongLegSeatedFixTests PRIVATE src)
+    target_compile_features(LongLegSeatedFixTests PRIVATE cxx_std_23)
+    if(MSVC)
+        target_compile_options(LongLegSeatedFixTests PRIVATE /W4 /permissive- /utf-8)
+    endif()
+    add_test(NAME tuning COMMAND LongLegSeatedFixTests)
 endif()

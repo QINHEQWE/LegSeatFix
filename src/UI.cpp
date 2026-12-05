@@ -20,6 +20,7 @@ namespace LongLegSeatedFix
 		using IgTextDisabledFn = void(__cdecl*)(const char*, ...);
 		using IgSeparatorFn	   = void(__cdecl*)(float);
 		using IgSliderFloatFn  = bool(__cdecl*)(const char*, float*, float, float, const char*, int);
+		using IgIsItemDeactivatedAfterEditFn = bool(__cdecl*)();
 		// 下拉框：注意必须是 _arr 版本。
 		// igCombo_Str 收的是"\0 分隔的单个字符串"，传指针数组会被当成字符数据读出乱码；
 		// igCombo_Str_arr 才是 (label, int*, const char* const items[], count, popup_height)。
@@ -43,6 +44,7 @@ namespace LongLegSeatedFix
 			IgTextDisabledFn  TextDisabled{ nullptr };
 			IgSeparatorFn	  Separator{ nullptr };
 			IgSliderFloatFn	  SliderFloat{ nullptr };
+			IgIsItemDeactivatedAfterEditFn IsItemDeactivatedAfterEdit{ nullptr };
 			IgComboStrFn	  ComboStr{ nullptr };
 			IgPushItemWidthFn PushItemWidth{ nullptr };
 			IgPopItemWidthFn  PopItemWidth{ nullptr };
@@ -58,28 +60,48 @@ namespace LongLegSeatedFix
 
 		// 补偿下限常量定义在 Config.h（kMinCompensation），菜单与 ini 共用
 
+		std::wstring Utf8ToWide(const std::string& a_text)
+		{
+			if (a_text.empty()) {
+				return {};
+			}
+			const int size = MultiByteToWideChar(CP_UTF8, 0, a_text.data(), static_cast<int>(a_text.size()), nullptr, 0);
+			if (size <= 0) {
+				return {};
+			}
+			std::wstring out(static_cast<std::size_t>(size), L'\0');
+			MultiByteToWideChar(CP_UTF8, 0, a_text.data(), static_cast<int>(a_text.size()), out.data(), size);
+			return out;
+		}
+
 		void SaveConfig()
 		{
 			const auto& cfg = Config::GetSingleton();
-			const char* p = cfg.GetIniPath().c_str();
+			const wchar_t* p = cfg.GetIniPathW().c_str();
 
-			WritePrivateProfileStringA("General", "bEnabled", cfg.enabled ? "1" : "0", p);
-			WritePrivateProfileStringA("General", "bApplyWhileRiding", cfg.applyWhileRiding ? "1" : "0", p);
-			WritePrivateProfileStringA("General", "sLanguage", cfg.language.c_str(), p);
+			const auto writeBool = [p](const wchar_t* a_key, bool a_value) {
+				WritePrivateProfileStringW(L"General", a_key, a_value ? L"1" : L"0", p);
+			};
 
-			char buf[32]{};
-			std::snprintf(buf, sizeof(buf), "%d", CompensationToDial(cfg.compensation));
-			WritePrivateProfileStringA("General", "iCompensation", buf, p);
+			writeBool(L"bEnabled", cfg.enabled.load());
+			writeBool(L"bApplyWhileRiding", cfg.applyWhileRiding.load());
 
-			WritePrivateProfileStringA("General", "bCompensateLowerBody", cfg.compensateLowerBody ? "1" : "0", p);
-			WritePrivateProfileStringA("General", "bSpineLift", cfg.spineLift ? "1" : "0", p);
-			WritePrivateProfileStringA("General", "bSpinePitch", cfg.spinePitch ? "1" : "0", p);
+			const std::wstring lang = Utf8ToWide(cfg.language);
+			WritePrivateProfileStringW(L"General", L"sLanguage", lang.c_str(), p);
 
-			std::snprintf(buf, sizeof(buf), "%d", cfg.spineLiftPercent);
-			WritePrivateProfileStringA("General", "iSpineLiftPercent", buf, p);
+			wchar_t buf[32]{};
+			std::swprintf(buf, std::size(buf), L"%d", CompensationToDial(cfg.compensation.load()));
+			WritePrivateProfileStringW(L"General", L"iCompensation", buf, p);
 
-			std::snprintf(buf, sizeof(buf), "%.1f", cfg.spinePitchDegrees);
-			WritePrivateProfileStringA("General", "fSpinePitchDegrees", buf, p);
+			writeBool(L"bCompensateLowerBody", cfg.compensateLowerBody.load());
+			writeBool(L"bSpineLift", cfg.spineLift.load());
+			writeBool(L"bSpinePitch", cfg.spinePitch.load());
+
+			std::swprintf(buf, std::size(buf), L"%d", cfg.spineLiftPercent.load());
+			WritePrivateProfileStringW(L"General", L"iSpineLiftPercent", buf, p);
+
+			std::swprintf(buf, std::size(buf), L"%.1f", cfg.spinePitchDegrees.load());
+			WritePrivateProfileStringW(L"General", L"fSpinePitchDegrees", buf, p);
 		}
 
 		// 拖动滑块时 ImGui 每帧都返回 true，直接写 ini 会变成每秒几十次文件写入。
@@ -104,6 +126,16 @@ namespace LongLegSeatedFix
 			}
 			SaveConfig();
 			g_iniDirty = false;
+		}
+
+		// 必须紧跟滑块调用：ImGui 的 IsItemDeactivatedAfterEdit 只对"最后提交的控件"有意义。
+		// 这样松开鼠标就立刻落盘，不依赖菜单继续 Render 到 200ms 空闲窗口。
+		void FlushAfterSliderEdit()
+		{
+			if (g_iniDirty && g_api.IsItemDeactivatedAfterEdit && g_api.IsItemDeactivatedAfterEdit()) {
+				SaveConfig();
+				g_iniDirty = false;
+			}
 		}
 
 		// 统一用 "%s" 转发，避免译文里出现 % 时被当成格式符
@@ -281,9 +313,11 @@ namespace LongLegSeatedFix
 			TxtDim(t.desc2);
 			Sep();
 
-			if (g_api.Checkbox && g_api.Checkbox(t.enabled, &cfg.enabled)) {
+			bool enabled = cfg.enabled.load();
+			if (g_api.Checkbox && g_api.Checkbox(t.enabled, &enabled)) {
+				cfg.enabled = enabled;
 				SaveConfig();
-				if (!cfg.enabled) {
+				if (!enabled) {
 					// 关闭时把已修改的节点还回去。
 					// 这里只投递请求，真正的写骨骼交给主线程 Poll 执行：
 					// 菜单回调不一定运行在游戏主线程，直接改骨骼会与动画更新竞争。
@@ -296,9 +330,11 @@ namespace LongLegSeatedFix
 
 			// ===== 下半身：腿骨补偿 + 补偿强度 =====
 			// 强度是"腿骨抵消多少"，放在这里比放在总开关下面更符合它实际作用的对象。
-			if (g_api.Checkbox && g_api.Checkbox(I18n::Or(t.lowerBody, en.lowerBody), &cfg.compensateLowerBody)) {
+			bool lowerBody = cfg.compensateLowerBody.load();
+			if (g_api.Checkbox && g_api.Checkbox(I18n::Or(t.lowerBody, en.lowerBody), &lowerBody)) {
+				cfg.compensateLowerBody = lowerBody;
 				SaveConfig();
-				if (!cfg.compensateLowerBody) {
+				if (!lowerBody) {
 					RequestRestore();	  // 关掉时把已经改过的腿骨写回去
 				} else {
 					RequestReapply();
@@ -307,15 +343,16 @@ namespace LongLegSeatedFix
 			TxtDim(I18n::Or(t.lowerBodyHint, en.lowerBodyHint));
 
 			// 强度滑块只在腿骨补偿开启时显示：关掉后它没有任何作用，显示出来只会让人误解
-			if (cfg.compensateLowerBody) {
+			if (lowerBody) {
 				Txt(t.compensation);
 				if (g_api.SliderFloat) {
 					// 刻度 0-100 与 ini 的 iCompensation 完全一致，映射由 Config.h 的两个纯函数负责
-					float dial = static_cast<float>(CompensationToDial(cfg.compensation));
+					float dial = static_cast<float>(CompensationToDial(cfg.compensation.load()));
 					if (g_api.SliderFloat("##compensation", &dial, 0.0f, 100.0f, "%.0f", 0)) {
 						cfg.compensation = DialToCompensation(static_cast<int>(dial + 0.5f));
 						MarkIniDirty();
 					}
+					FlushAfterSliderEdit();
 				}
 				// 两端含义合成一行，比原来三行灰字紧凑
 				char compBuf[512]{};
@@ -329,22 +366,25 @@ namespace LongLegSeatedFix
 
 			// ===== 上半身：抬升与后仰 =====
 			// 抬升量 = 骨盆下降量 × 比例，没有下半身补偿就没有"下降量"，所以它依附于下半身。
-			if (cfg.compensateLowerBody) {
-				if (g_api.Checkbox && g_api.Checkbox(I18n::Or(t.upperBody, en.upperBody), &cfg.spineLift)) {
+			if (lowerBody) {
+				bool spineLiftOn = cfg.spineLift.load();
+				if (g_api.Checkbox && g_api.Checkbox(I18n::Or(t.upperBody, en.upperBody), &spineLiftOn)) {
+					cfg.spineLift = spineLiftOn;
 					SaveConfig();
 					RequestReapply();
 				}
 				TxtDim(I18n::Or(t.upperBodyHint, en.upperBodyHint));
 
-				if (cfg.spineLift) {
+				if (spineLiftOn) {
 					Txt(I18n::Or(t.spineLift, en.spineLift));
 				}
-				if (cfg.spineLift && g_api.SliderFloat) {
-					float lift = static_cast<float>(cfg.spineLiftPercent);
+				if (spineLiftOn && g_api.SliderFloat) {
+					float lift = static_cast<float>(cfg.spineLiftPercent.load());
 					if (g_api.SliderFloat("##spinelift", &lift, 0.0f, 100.0f, "%.0f", 0)) {
 						cfg.spineLiftPercent = std::clamp(static_cast<int>(lift + 0.5f), 0, 100);
 						MarkIniDirty();
 					}
+					FlushAfterSliderEdit();
 					TxtDim(I18n::Or(t.spineLiftHint, en.spineLiftHint));
 				}
 			} else {
@@ -354,26 +394,31 @@ namespace LongLegSeatedFix
 
 			// 后仰不依赖下半身补偿：它改的是倾角，骨盆不下降时也能单独使用。
 			// （注意：只在坐姿生效，站着会还原——这是 ApplySpinePitchStandalone 里显式判断的。）
-			if (g_api.Checkbox && g_api.Checkbox(I18n::Or(t.spinePitch, en.spinePitch), &cfg.spinePitch)) {
+			bool spinePitchOn = cfg.spinePitch.load();
+			if (g_api.Checkbox && g_api.Checkbox(I18n::Or(t.spinePitch, en.spinePitch), &spinePitchOn)) {
+				cfg.spinePitch = spinePitchOn;
 				SaveConfig();
 				RequestReapply();
 			}
 			TxtDim(I18n::Or(t.spinePitchHint, en.spinePitchHint));
 
-			if (cfg.spinePitch && g_api.SliderFloat) {
+			if (spinePitchOn && g_api.SliderFloat) {
 				// 滑块没有独立标签字段，直接显示当前角度值即可（ImGui 的 format 已显示数值）
-				float pitch = cfg.spinePitchDegrees;
+				float pitch = cfg.spinePitchDegrees.load();
 				if (g_api.SliderFloat("##spinepitch", &pitch, -kMaxSpinePitch, kMaxSpinePitch, "%.1f", 0)) {
 					cfg.spinePitchDegrees = pitch;
 					MarkIniDirty();
 					RequestReapply();
 				}
+				FlushAfterSliderEdit();
 			}
 			Sep();
 
-			if (g_api.Checkbox && g_api.Checkbox(t.riding, &cfg.applyWhileRiding)) {
+			bool ridingOn = cfg.applyWhileRiding.load();
+			if (g_api.Checkbox && g_api.Checkbox(t.riding, &ridingOn)) {
+				cfg.applyWhileRiding = ridingOn;
 				SaveConfig();
-				if (!cfg.applyWhileRiding) {
+				if (!ridingOn) {
 					// 只有确实在马背上时才需要还原——此时的补偿是由"骑乘"条件触发的。
 					// 坐在椅子上关掉本开关若也还原，会看到腿长弹回原值再被重新补偿，表现为闪一下。
 					if (auto* player = RE::PlayerCharacter::GetSingleton(); player && player->IsOnMount()) {
@@ -452,6 +497,9 @@ namespace LongLegSeatedFix
 		// 滑块与按钮是可选控件：缺失时菜单照常注册，只是少对应控件
 		if (!Resolve(mod, "igSliderFloat", g_api.SliderFloat)) {
 			SKSE::log::warn("igSliderFloat not exported; compensation slider disabled");
+		}
+		if (!Resolve(mod, "igIsItemDeactivatedAfterEdit", g_api.IsItemDeactivatedAfterEdit)) {
+			SKSE::log::warn("igIsItemDeactivatedAfterEdit not exported; ini writes fall back to the 200 ms idle flush");
 		}
 		if (!Resolve(mod, "igCombo_Str_arr", g_api.ComboStr)) {
 			SKSE::log::warn("igCombo_Str_arr not exported; language switch disabled");

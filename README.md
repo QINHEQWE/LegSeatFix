@@ -46,7 +46,16 @@ The plugin polls the player's sit state every 150 ms.
 - **While seated**: re-apply on every poll (~150 ms), in case another plugin writes to the same node.
 - **On standing**: restore the sampled original values, but only if the node still holds the compensated value.
 
-The character keeps the preset's proportions while standing, and sits at vanilla height.
+The character keeps the preset's proportions while standing, and at full compensation sits at vanilla height.
+
+### Upper-body correction
+
+Lowering the pelvis can pull the torso into tables. Two independent corrections are available in addition to the leg compensation:
+
+- **Lean** (`bSpinePitch`, default on, 4.5°): rotates `CME Spine` back while seated. It changes no bone length, so the waist keeps its shape.
+- **Lift** (`bSpineLift`, default off): raises `CME Spine` by a percentage (`iSpineLiftPercent`) of the pelvis drop. It restores torso height but stretches the waist, which is why it is off by default.
+
+Both are applied only while seated and are restored on standing. Their baseline is the last standing pose, sampled continuously while standing; if the 3D tree is rebuilt while seated, the upper-body correction pauses until the next sit instead of treating a seated pose as the original. They are exposed in the menu when the SKSE Menu Framework is present.
 
 ### Scope: what it does, and does not, touch
 
@@ -55,14 +64,15 @@ The character keeps the preset's proportions while standing, and sits at vanilla
 | Chairs, benches, stools, thrones | yes | `IsSitting()` — these are the only places where leg length decides seat height |
 | Beds and lying poses | no need | `IsSleeping`; a lying body is not carried by its legs, so the offset never lifts the pelvis |
 | Anvil, grindstone, enchanting table | yes | the engine classifies workbenches as furniture, so `IsSitting()` is true while using them and the same compensation applies. Confirmed in-game. |
-| Riding | off by default | pelvis is pinned to the saddle node, so there is no floating to correct, only longer dangling shins. `bApplyWhileRiding = 1` shortens the legs anyway |
+| Riding | on in the shipped ini | pelvis is pinned to the saddle node, so there is no floating to correct, only longer dangling shins. Set `bApplyWhileRiding = 0` to leave the legs untouched while mounted |
 
 ### Safety
 
-- **3D rebuild detection**: the plugin caches the root of the character's 3D tree. If the tree is rebuilt (equipment change, save load, race menu, cell transition), all cached node pointers are invalidated and re-resolved. This prevents writes to freed memory.
-- **Re-sample on rebuild while seated**: if the 3D tree is rebuilt mid-sit, the plugin re-samples and re-zeroes, so the fix does not silently stop working after loading a save while seated.
-- **Never writes back a value it does not own**: on standing, the original is restored only if the node still holds the compensated value. If something else changed it in the meantime — a preset switch, another bone mod — the node is left alone and the baseline is re-read on the next sit. This is what stops a stale cached value from being written over a freshly loaded preset.
-- **Backs off on conflict**: if another plugin writes the same node while you are seated, the plugin stops managing that node for the rest of the sit instead of fighting it. A value written by someone else may itself be a compensated one, so adopting it would corrupt the baseline; and overwriting it would leave a stale value to restore later. The baseline is only ever read from the standing pose.
+- **3D rebuild detection**: the plugin tracks the root of the character's 3D tree. For the leg nodes, cached pointers are dropped every poll and re-resolved only in the same tick as the write; if the tree is rebuilt (equipment change, save load, race menu, cell transition), leg state is reset and re-sampled. The spine path looks its node up on every frame it writes, so a same-address rebuild cannot leave it writing through a stale pointer.
+- **Re-sample on rebuild while seated**: leg nodes are re-sampled and re-zeroed if the 3D tree is rebuilt mid-sit. The upper-body correction has no standing baseline for a new tree, so it pauses until the next sit instead of treating a seated pose as the original.
+- **Never writes back a leg value it does not own**: on standing, a leg node's original is restored only if the node still holds the compensated value. If something else changed it in the meantime — a preset switch, another bone mod — the node is left alone and the baseline is re-read on the next sit. This is what stops a stale cached value from being written over a freshly loaded preset.
+- **Backs off on leg conflict**: if another plugin writes the same leg node while you are seated, the plugin stops managing that node for the rest of the sit instead of fighting it. A value written by someone else may itself be a compensated one, so adopting it would corrupt the baseline; and overwriting it would leave a stale value to restore later. The baseline is only ever read from the standing pose.
+- **Spine is shared with animation**: the upper-body lean/lift writes `CME Spine` after the game's Update, so it wins for that frame. Another mod or animation that writes the same node afterwards wins instead; nothing is written to the save. The plugin cannot distinguish an animation write from another mod, so it does not use the leg conflict state machine for the spine.
 - **No save data**: nothing is written to your save. All changes are to runtime node transforms only.
 
 ## Requirements
@@ -77,9 +87,13 @@ The character keeps the preset's proportions while standing, and sits at vanilla
 
 Install with your mod manager. There is no ESP to enable — this plugin has no ESP, no scripts, and no records.
 
+### Upgrading from 1.0.x
+
+Delete `Data/SKSE/Plugins/LegSeatFix.dll` and `LegSeatFix.ini` before installing 1.1.0. The plugin is now `LongLegSeatedFix.dll`; SKSE would otherwise load both DLLs and both would hook `PlayerCharacter::Update` and write the same nodes. The plugin logs a warning if it finds the old DLL.
+
 ## Building from source
 
-Requires Visual Studio 2022 (MSVC 14.4x), CMake 3.21+, Ninja, and a vcpkg tree providing `spdlog`, `fmt`, `directxtk`, `directxmath`. CommonLibSSE-NG is vendored at `extern/CommonLibSSE-NG`.
+Requires Visual Studio 2022 (MSVC 14.4x), CMake 3.21+ (Visual Studio 2022 generator or Ninja), and a vcpkg tree providing `spdlog`, `fmt`, `directxtk`, `directxmath`. CommonLibSSE-NG is vendored at `extern/CommonLibSSE-NG`.
 
 Two rules that decide whether the DLL loads at all:
 
@@ -90,18 +104,29 @@ Full instructions, artifact verification and troubleshooting: **[BUILDING.md](BU
 
 ## Configuration
 
-`Data/SKSE/Plugins/LegSeatFix.ini`:
+`Data/SKSE/Plugins/LongLegSeatedFix.ini`:
 
 ```ini
 [General]
 ; 1 = on, 0 = off
 bEnabled = 1
 
-; 0-100. 100 = fully cancel (sits lowest), 0 = cancel 60% only
-iCompensation = 100
+; 0-100. 100 = fully cancel (sits lowest), 0 = no compensation (sits highest)
+iCompensation = 65
 
 ; 1 = also compensate while mounted
-bApplyWhileRiding = 0
+bApplyWhileRiding = 1
+
+; lower body: cancel the CME leg-bone Z offset so the pelvis lands on the seat
+bCompensateLowerBody = 1
+
+; upper body, two independent corrections:
+; lift CME Spine by the pelvis drop (solves table clipping, lengthens the waist)
+bSpineLift = 0
+iSpineLiftPercent = 0
+; lean the torso back while seated (no bone length change)
+bSpinePitch = 1
+fSpinePitchDegrees = 4.5
 
 ; auto = follow Windows language; or en/zhs/zht/ja/ko/de/fr/it/es/pl/ru/ptbr/pt/hu/tr/uk/ar
 sLanguage = auto
@@ -115,14 +140,17 @@ uReapplyIntervalMs = 100
 fMinOffset = 0.10
 ```
 
-Logs are written to `Documents/My Games/Skyrim Special Edition/SKSE/LegSeatFix.log`.
+Logs are written to `Documents/My Games/Skyrim Special Edition/SKSE/LongLegSeatedFix.log`.
 
 ### In-game menu (optional)
 
-If [SKSE Menu Framework](https://www.nexusmods.com/skyrimspecialedition/mods/120352) is installed, a **LegSeatFix → General** page appears in the Mod Control Panel with:
+If [SKSE Menu Framework](https://www.nexusmods.com/skyrimspecialedition/mods/120352) is installed, a **LongLegSeatedFix → General** page appears in the Mod Control Panel with:
 
 - Enable / disable the plugin
-- Compensation strength slider (0-100, mapped onto 60-100% cancellation; 100 = fully cancel)
+- Lower-body compensation toggle
+- Compensation strength slider (0-100; 0 = no compensation, 100 = fully cancel)
+- Upper-body lift toggle and lift strength
+- Upper-body lean toggle and lean angle
 - "Apply while riding" toggle
 - Language dropdown, defaulting to auto-detect
 
@@ -150,12 +178,15 @@ Override with `sLanguage` in the ini, or with the language dropdown inside the m
 
 **Compatible with camera, animation, and physics plugins.** These do not write to the leg node translations.
 
+**Upper-body correction and other spine writers.** The lean/lift writes `CME Spine` after the game's Update. SKSE vfunc hooks chain: the plugin that installs last runs its post-Update write last. Place LegSeatFix after other mods that write `CME Spine` in the load order so its correction is the last writer. If the lean flickers or disappears, another mod is writing after it — move this plugin later or set `bSpinePitch = 0`. No save data is written; the plugin re-samples the standing pose each frame, so it follows the skeleton rather than pinning a fixed value.
+
 **One theoretical conflict**: another plugin that hooks `PlayerCharacter::Update` vtable slot `0x0AD` using a raw pointer overwrite (rather than the standard chained `write_vfunc`) would displace this plugin's hook. Standard CommonLibSSE-NG hooks chain correctly.
 
 ## Known Limitations
 
 - **Player only.** NPCs are not processed. NPC bodies are typically assigned through BodySlide XML presets, which contain mesh morph sliders rather than bone transforms — the problem this plugin corrects generally does not exist on NPCs.
 - **Node list is fixed** to the five `CME` leg nodes listed above. A preset that stores its leg offset on a different node would not be corrected.
+- **Upper-body correction pauses after a mid-sit 3D rebuild.** It needs a standing baseline; after a rebuild while seated, it resumes on the next sit.
 - **Tested on Skyrim AE 1.6.1170 only.** The build uses Address Library, so it should load on other runtimes, but those have not been verified.
 
 ## Credits

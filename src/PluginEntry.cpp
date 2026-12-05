@@ -10,6 +10,13 @@ extern "C" DLLEXPORT bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_s
 	auto& cfg = LongLegSeatedFix::Config::GetSingleton();
 	cfg.Load();
 
+	// 旧版 DLL 与新版会同时挂钩 PlayerCharacter::Update 并写同一批节点；只提示，不自动删除。
+	std::error_code legacyEc;
+	const auto legacyDll = std::filesystem::path(cfg.GetIniPathW()).parent_path() / L"LegSeatFix.dll";
+	if (std::filesystem::exists(legacyDll, legacyEc)) {
+		SKSE::log::warn("legacy LegSeatFix.dll is still present in Data/SKSE/Plugins; remove it so two plugins do not write the same nodes");
+	}
+
 	SKSE::log::info("LongLegSeatedFix {} loaded (seated leg-length and posture corrections)", LongLegSeatedFix::kVersionString);
 
 	const auto messaging = SKSE::GetMessagingInterface();
