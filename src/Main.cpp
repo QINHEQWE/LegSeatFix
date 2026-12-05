@@ -52,6 +52,8 @@ namespace LegSeatFix
 		// 菜单线程投递的"立刻还原"请求：UI 回调不保证在主线程，
 		// 由 Poll 在主线程消费，避免与动画/骨骼更新竞争。
 		std::atomic_bool g_pendingRestore{ false };
+		// 菜单改了设置后请求下一帧立刻重应用，绕过节流
+		std::atomic_bool g_pendingReapply{ false };
 
 		RE::NiAVObject* FindNode(RE::PlayerCharacter* a_player, const TrackedNode& a_node)
 		{
@@ -537,10 +539,16 @@ namespace LegSeatFix
 			}
 
 			const auto now = std::chrono::steady_clock::now();
-			if (now - g_lastCheck < std::chrono::milliseconds(cfg.checkIntervalMs)) {
+			// 菜单刚改过设置：跳过本次节流，让改动立刻反映到骨骼上
+			const bool forced = g_pendingReapply.exchange(false);
+			if (!forced && now - g_lastCheck < std::chrono::milliseconds(cfg.checkIntervalMs)) {
 				return;
 			}
 			g_lastCheck = now;
+			if (forced) {
+				// 同时让下面的周期性重应用立刻触发一次
+				g_lastReapply = std::chrono::steady_clock::time_point{};
+			}
 
 			// 根变化（3D 重建 / 第一人称切换）会让所有缓存指针失效，必须先处理
 			const bool rootChanged = RefreshRoots(a_player);
@@ -673,5 +681,10 @@ namespace LegSeatFix
 		// 只置位，实际写骨骼由 Poll 在游戏主线程完成。
 		// 菜单回调不保证与动画更新同线程，直接写会与骨骼更新竞争。
 		g_pendingRestore.store(true);
+	}
+
+	void RequestReapply()
+	{
+		g_pendingReapply.store(true);
 	}
 }

@@ -35,6 +35,7 @@ namespace LegSeatFix::I18n
 		const char* spineLiftHint;
 		const char* spinePitch;		 // 后仰角度
 		const char* spinePitchHint;
+		const char* upperBodyNeedsLower;	// 下半身关着时的说明
 	};
 
 	enum class Lang
@@ -224,7 +225,8 @@ namespace LegSeatFix::I18n
 			"Lift amount",
 			"How much of the pelvis drop the torso takes back.",
 			"Upper body lean",
-			"Tilting back covers the rest of the height gap with less waist stretch."
+			"Tilting back covers the rest of the height gap with less waist stretch.",
+			"Upper body lift needs lower body compensation."
 		};
 
 		static const Strings kChineseSimplified{
@@ -248,7 +250,8 @@ namespace LegSeatFix::I18n
 			"抬升比例",
 			"骨盆下降量里由上半身承担多少。",
 			"上半身后仰",
-			"后仰可以用倾角补回高度差，腰的拉伸更小。"
+			"后仰可以用倾角补回高度差，腰的拉伸更小。",
+			"上半身抬升需要先开启下半身补偿。"
 		};
 
 		static const Strings kChineseTraditional{

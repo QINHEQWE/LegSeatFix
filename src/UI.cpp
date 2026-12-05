@@ -267,71 +267,76 @@ namespace LegSeatFix
 					RequestRestore();
 				}
 			}
-
-			// 总开关与补偿强度是两个独立功能，用分割线分开
 			Sep();
 
-			// 标签单独占一行、滑块整行铺满。
-			// ImGui 的 SliderFloat 会把标签画在控件右侧，铺满宽度时标签被挤到面板边缘，
-			// 数值又浮在轨道中间，视觉上像错位；改用隐藏标签（##）即可避免。
-			Txt(t.compensation);
-			if (g_api.SliderFloat) {
-				// 刻度 0-100 与 ini 的 iCompensation 完全一致，映射由 Config.h 的两个纯函数负责
-				float dial = static_cast<float>(CompensationToDial(cfg.compensation));
-				if (g_api.SliderFloat("##compensation", &dial, 0.0f, 100.0f, "%.0f", 0)) {
-					cfg.compensation = DialToCompensation(static_cast<int>(dial + 0.5f));
-					SaveConfig();
-				}
-			}
-			TxtDim(t.compFull);
-			// compMin 里的百分比按 kMinCompensation 现算：调下限时不用再同步 18 种译文
-			char minBuf[192]{};
-			ExpandPercentToken(t.compMin, static_cast<int>(kMinCompensation * 100.0f + 0.5f), minBuf, sizeof(minBuf));
-			TxtDim(minBuf);
-			TxtDim(t.compHint);
-			Sep();
-
-			// ---- 上下半身分开控制 ----
 			const auto& en = I18n::For(I18n::Lang::English);
 
+			// ===== 下半身：腿骨补偿 + 补偿强度 =====
+			// 强度是"腿骨抵消多少"，放在这里比放在总开关下面更符合它实际作用的对象。
 			if (g_api.Checkbox && g_api.Checkbox(I18n::Or(t.lowerBody, en.lowerBody), &cfg.compensateLowerBody)) {
 				SaveConfig();
-				RequestRestore();	// 关掉时把已经改过的腿骨写回去
+				if (!cfg.compensateLowerBody) {
+					RequestRestore();	  // 关掉时把已经改过的腿骨写回去
+				} else {
+					RequestReapply();
+				}
 			}
 			TxtDim(I18n::Or(t.lowerBodyHint, en.lowerBodyHint));
 
-			// 上半身两种修正各自独立：抬升改高度（拉腰），后仰改倾角（不拉腰）
-			if (g_api.Checkbox && g_api.Checkbox(I18n::Or(t.upperBody, en.upperBody), &cfg.spineLift)) {
-				SaveConfig();
-				if (!cfg.spineLift) {
-					RequestRestore();	// 关掉时把脊椎位移还原
-				}
-			}
-			TxtDim(I18n::Or(t.upperBodyHint, en.upperBodyHint));
-
-			// 抬升比例滑块：只在抬升开启时显示，避免误解为"关了还在调"
-			if (cfg.spineLift) {
+			// 强度滑块只在腿骨补偿开启时显示：关掉后它没有任何作用，显示出来只会让人误解
+			if (cfg.compensateLowerBody) {
+				Txt(t.compensation);
 				if (g_api.SliderFloat) {
+					// 刻度 0-100 与 ini 的 iCompensation 完全一致，映射由 Config.h 的两个纯函数负责
+					float dial = static_cast<float>(CompensationToDial(cfg.compensation));
+					if (g_api.SliderFloat("##compensation", &dial, 0.0f, 100.0f, "%.0f", 0)) {
+						cfg.compensation = DialToCompensation(static_cast<int>(dial + 0.5f));
+						SaveConfig();
+					}
+				}
+				TxtDim(t.compFull);
+				char minBuf[192]{};
+				ExpandPercentToken(t.compMin, static_cast<int>(kMinCompensation * 100.0f + 0.5f), minBuf, sizeof(minBuf));
+				TxtDim(minBuf);
+				TxtDim(t.compHint);
+			}
+			Sep();
+
+			// ===== 上半身：抬升与后仰 =====
+			// 抬升量 = 骨盆下降量 × 比例，没有下半身补偿就没有"下降量"，所以它依附于下半身。
+			if (cfg.compensateLowerBody) {
+				if (g_api.Checkbox && g_api.Checkbox(I18n::Or(t.upperBody, en.upperBody), &cfg.spineLift)) {
+					SaveConfig();
+					RequestReapply();
+				}
+				TxtDim(I18n::Or(t.upperBodyHint, en.upperBodyHint));
+
+				if (cfg.spineLift && g_api.SliderFloat) {
 					float lift = static_cast<float>(cfg.spineLiftPercent);
 					if (g_api.SliderFloat("##spinelift", &lift, 0.0f, 100.0f, "%.0f", 0)) {
 						cfg.spineLiftPercent = std::clamp(static_cast<int>(lift + 0.5f), 0, 100);
 						SaveConfig();
 					}
+					TxtDim(I18n::Or(t.spineLiftHint, en.spineLiftHint));
 				}
-				TxtDim(I18n::Or(t.spineLiftHint, en.spineLiftHint));
+			} else {
+				// 下半身关着时直接说明依赖关系，而不是把复选框摆在那里点了没反应
+				TxtDim(I18n::Or(t.upperBodyNeedsLower, en.upperBodyNeedsLower));
 			}
 
+			// 后仰不依赖下半身：它改的是倾角，站着坐着都能用
 			if (g_api.Checkbox && g_api.Checkbox(I18n::Or(t.spinePitch, en.spinePitch), &cfg.spinePitch)) {
 				SaveConfig();
+				RequestReapply();
 			}
 			TxtDim(I18n::Or(t.spinePitchHint, en.spinePitchHint));
 
-			// 后仰角度：负数为前倾，正数为后仰
 			if (cfg.spinePitch && g_api.SliderFloat) {
 				float pitch = cfg.spinePitchDegrees;
 				if (g_api.SliderFloat("##spinepitch", &pitch, -kMaxSpinePitch, kMaxSpinePitch, "%.1f", 0)) {
 					cfg.spinePitchDegrees = pitch;
 					SaveConfig();
+					RequestReapply();
 				}
 			}
 			Sep();
