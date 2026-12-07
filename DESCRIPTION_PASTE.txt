@@ -73,4 +73,13 @@ pauses until the next sit.
 Verified on Skyrim AE 1.6.1170. The build uses Address Library, so it should
 load on other 1.5.97 / 1.6.x runtimes, but those have not been tested.
 
-Source code is in the optional files. GPL-3.0-or-later.
+SOURCE AND LICENSE
+
+This mod is free software under the GNU GPL v3.0 or later. You may modify
+and redistribute it under the same license.
+
+Full source code: https://github.com/QINHEQWE/LegSeatFix
+License text: https://www.gnu.org/licenses/gpl-3.0.txt
+
+Copyright (C) 2026 QINHEQWE. Distributed WITHOUT ANY WARRANTY. The main
+download includes LICENSE.txt (unmodified GPL-3.0 text) and README.txt.

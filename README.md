@@ -198,10 +198,19 @@ Override with `sLanguage` in the ini, or with the language dropdown inside the m
 
 ## License
 
-GPL-3.0-or-later. See `LICENSE` for the full text.
+Copyright (C) 2026 QINHEQWE.
 
-This plugin links CommonLibSSE-NG statically. That library is GPL-3.0-or-later **with
-Modding and Linking exceptions** (`extern/CommonLibSSE-NG/EXCEPTIONS.md`), and those
-exceptions state that linking it does not by itself place this plugin under the GPL.
-GPL-3.0-or-later is a deliberate choice here rather than an obligation; the full source
-is published to match it, and any redistribution must keep the same terms.
+This mod is free software: you can redistribute it and/or modify it under the terms of
+the GNU General Public License as published by the Free Software Foundation, either
+version 3 of the License, or (at your option) any later version. It is distributed in
+the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. The full, unmodified
+GPL-3.0 text is in `LICENSE.txt` and at <https://www.gnu.org/licenses/gpl-3.0.txt>.
+
+Full corresponding source code for the released builds:
+<https://github.com/QINHEQWE/LegSeatFix>.
+
+This plugin links CommonLibSSE-NG statically. That library is GPL-3.0-or-later with
+Modding and Linking exceptions (`extern/CommonLibSSE-NG/EXCEPTIONS.md`); its complete
+source and license files are kept in the repository. GPL-3.0-or-later is a deliberate
+choice for this mod itself, and any redistribution must keep the same terms.
