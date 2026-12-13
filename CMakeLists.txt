@@ -15,9 +15,9 @@ if(DEFINED ENV{VCPKG_ROOT} AND NOT DEFINED CMAKE_TOOLCHAIN_FILE)
     endif()
 endif()
 
-project(LongLegSeatedFix VERSION 1.1.0 LANGUAGES CXX)
+project(LongLegSeatedFix VERSION 1.2.0 LANGUAGES CXX)
 
-option(BUILD_PLUGIN_TESTS "Build host-side tuning tests (no SKSE dependency)" OFF)
+option(BUILD_PLUGIN_TESTS "Build host-side tuning and state-logic tests (no SKSE runtime needed)" ON)
 
 # 版本号的唯一来源就是上面这行 project(... VERSION x.y.z)。
 # 下面两个 configure_file 把它同时铺进 C++ 代码和 DLL 文件属性，
@@ -43,6 +43,7 @@ add_subdirectory(extern/CommonLibSSE-NG CommonLibSSE)
 add_library(${PROJECT_NAME} SHARED
     src/PluginEntry.cpp
     src/Main.cpp
+    src/RaceMenuBridge.cpp
     src/UI.cpp
     "${GENERATED_DIR}/Version.rc"
 )

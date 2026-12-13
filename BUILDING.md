@@ -7,10 +7,11 @@ clone the repository, not for players — players only need the released DLL.
 
 ```
 LongLegSeatedFix/
-├─ src/                     9 files
+├─ src/                     10 files
 │  ├─ PluginEntry.cpp       SKSE entry point: config, messaging, version data
 │  ├─ Config.h              ini parsing (Unicode paths), dial<->compensation math, version constants
 │  ├─ Main.h / Main.cpp     core: vtable hook, polling, sampling, bone writes
+│  ├─ RaceMenuBridge.h/.cpp NiOverride transform interface (skee64 exchange), spine overlay writes
 │  ├─ UI.h  / UI.cpp        menu: resolves SKSEMenuFramework symbols at runtime
 │  ├─ I18n.h                18 language tables
 │  ├─ pch.h                 precompiled header
@@ -49,7 +50,9 @@ because CommonLibSSE-NG is compiled from source.
 2. `Config.h` — where every tunable comes from; `DialToCompensation` maps the
    0-100 UI dial onto the internal 0.00-1.00 range
 3. `Main.cpp` — the core, four parts worth reading:
-   - `RefreshRoots` / `DropNodePointers` / `ResetAll` — pointer invalidation on 3D rebuild
+   - `RefreshRoots` / `RefreshNodePointers` / `InvalidateRootPointers` — root
+     and same-address node identity checks
+   - `StateLogic.h` — host-tested baseline, conflict and restore decisions
    - `ResampleNodes` — re-reads the standing value on every sit unless the node still holds our own residue
    - `ApplyCompensation` — computes and writes the target Z
    - `Poll` — the state machine (sit / stand / rebuild / disabled)
@@ -111,9 +114,9 @@ Output: `build\Release\LongLegSeatedFix.dll` (Visual Studio) or
 
 ## Tests
 
-Pure tuning math lives in `src/Tuning.h` with no SKSE/CommonLib dependency, so it
-can be tested on the host. The option is OFF by default; it is not part of the
-released DLL:
+The tuning and state decisions live in `src/Tuning.h` and
+`src/StateLogic.h` with no SKSE/CommonLib runtime dependency. Tests are enabled
+by default and are not linked into the released DLL:
 
 ```bat
 cmake -S . -B build -DBUILD_PLUGIN_TESTS=ON
@@ -121,8 +124,8 @@ cmake --build build --config Release --target LongLegSeatedFixTests
 ctest --test-dir build -C Release
 ```
 
-The tests cover the dial<->compensation endpoints and round-trip, `TargetZ`
-including negative offsets, interval clamping, and the pitch cos/sin values.
+The tests cover compensation math, pitch values, protected baseline samples,
+owned values, third-value conflicts and restore ownership.
 
 ## Verifying the artifact
 
@@ -163,7 +166,7 @@ The log is truncated on every launch — read it before restarting the game.
 
 | Line | Meaning |
 |---|---|
-| `LongLegSeatedFix 1.1.0 loaded` | plugin loaded |
+| `LongLegSeatedFix 1.1.1 loaded` | plugin loaded |
 | `config: ... compensation=0.65 rules=10` | ini parsed |
 | `config file not found: ...` | using built-in defaults; check the path |
 | `legacy LegSeatFix.dll is still present` | remove the old 1.0.x DLL |
@@ -175,9 +178,9 @@ The log is truncated on every launch — read it before restarting the game.
 | `force restore: ...` | menu toggle or disable asked for an immediate restore |
 | `spine pitch/lift skipped: no standing baseline` | 3D rebuilt while seated; upper-body correction waits for the next sit |
 | `baseline changed: ... 22.0000 -> 5.0000` | the node's standing value changed (RaceMenu preset switch, another bone mod); the old baseline is discarded and the new one adopted |
-| `external write while seated: ...` | another plugin wrote a leg node mid-sit; this node is released until the next sit rather than fought over |
+| `external write while seated: ...` | a value that is neither the standing original nor our target appeared; this node is released until the next sit |
 | `restore skipped: ... holds X, ours was Y` | the leg node no longer holds our value, so the cached original is stale and is **not** written back |
-| `main 3D root changed, full reset` | 3D rebuild (equipment, load, race menu) |
+| `main 3D root changed; validating preserved leg baselines` | the 3D tree was rebuilt and known standing values are being checked against the new nodes |
 
 ## Troubleshooting
 

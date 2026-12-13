@@ -1,4 +1,5 @@
 #include "Tuning.h"
+#include "StateLogic.h"
 
 #include <cmath>
 #include <iostream>
@@ -55,8 +56,35 @@ int main()
 	Check(Near(twenty.c, std::cos(20.0f * 0.017453292519943295f)), "pitch cos 20");
 	Check(Near(twenty.s, std::sin(20.0f * 0.017453292519943295f)), "pitch sin 20");
 
+	using namespace LongLegSeatedFix::StateLogic;
+	constexpr float eps = 0.01f;
+
+	Check(DecideBaselineSample(false, 5.0f, 1.75f, eps) == BaselineSampleAction::AdoptCurrent,
+		"normal sample adopts current value");
+	Check(DecideBaselineSample(true, 1.75f, 1.75f, eps) == BaselineSampleAction::KeepOwnedResidue,
+		"own residue keeps standing baseline");
+	Check(DecideBaselineSample(true, 3.0f, 1.75f, eps) == BaselineSampleAction::AdoptCurrent,
+		"external change replaces stale residue");
+	Check(DecideBaselineSample(false, 0.0f, 0.0f, eps) == BaselineSampleAction::AdoptCurrent,
+		"unwritten zero is still sampled");
+
+	Check(ClassifySeatedValue(5.0f, 5.0f, 1.75f, eps) == SeatedValueKind::Original,
+		"engine original is recognised");
+	Check(ClassifySeatedValue(1.75f, 5.0f, 1.75f, eps) == SeatedValueKind::OwnedTarget,
+		"our target is recognised");
+	Check(ClassifySeatedValue(3.0f, 5.0f, 1.75f, eps) == SeatedValueKind::External,
+		"third value is a conflict");
+	Check(ClassifySeatedValue(1.751f, 5.0f, 1.75f, eps) == SeatedValueKind::OwnedTarget,
+		"float tolerance applies to owned target");
+
+	Check(CanRestoreOwnedValue(false, 1.75f, 1.75f, eps), "owned value may be restored");
+	Check(!CanRestoreOwnedValue(false, 4.0f, 1.75f, eps), "foreign value must not be overwritten");
+	Check(!CanRestoreOwnedValue(true, 1.75f, 1.75f, eps), "conflicted node must not be restored");
+	Check(IsMidSitTreeChange(true, true, true), "mid-sit rebuild triggers validation");
+	Check(!IsMidSitTreeChange(true, false, true), "first sit still samples standing pose");
+
 	if (g_failures == 0) {
-		std::cout << "All tuning tests passed.\n";
+		std::cout << "All tuning and state-logic tests passed.\n";
 		return 0;
 	}
 

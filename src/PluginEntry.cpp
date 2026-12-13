@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "Config.h"
 #include "Main.h"
+#include "RaceMenuBridge.h"
 #include "UI.h"
 
 extern "C" DLLEXPORT bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_skse)
@@ -25,10 +26,43 @@ extern "C" DLLEXPORT bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_s
 		return false;
 	}
 
+	// 等 skee64（RaceMenu）就绪后取 INiTransformInterface。
+	// 两个入口互为兜底：本插件的 kPostLoad 可能先于 skee64 触发（此时交换无人应答），
+	// 收到 skee64 自己的 kPostLoad 时再试一次必然能拿到。
+	if (!messaging->RegisterListener("skee64", [](SKSE::MessagingInterface::Message* a_msg) {
+			if (a_msg->type == SKSE::MessagingInterface::kPostLoad) {
+				LongLegSeatedFix::Nio::TryAcquire();
+			}
+		})) {
+		SKSE::log::warn("failed to register skee64 listener; spine bridge may start late");
+	}
+
 	if (!messaging->RegisterListener(
 		[](SKSE::MessagingInterface::Message* a_msg) {
+			// RaceMenu 比我们先完成初始化时，接口交换在这里就能拿到
+			if (a_msg->type == SKSE::MessagingInterface::kPostLoad) {
+				LongLegSeatedFix::Nio::TryAcquire();
+			}
+
+			// NiOverride 把变换覆盖写进存档：坐着存档、站着读档会在骨架上留下
+			// 本插件的残留覆盖，进档后第一时间清掉。
+			// 顺带再试一次接口获取（兜底异常加载顺序）：中途获取是自愈的——
+			// NiOverride 应用时以 NIF 原值乘全部 key 整体重写 local，
+			// 会顺带抹掉回退路径留下的直写残值；状态机从 false 起步，坐姿中会立即补写。
+			if (a_msg->type == SKSE::MessagingInterface::kNewGame ||
+				a_msg->type == SKSE::MessagingInterface::kPostLoadGame) {
+				LongLegSeatedFix::Nio::TryAcquire();
+				LongLegSeatedFix::RequestNioPurge();
+			}
+
 			if (a_msg->type != SKSE::MessagingInterface::kDataLoaded) {
 				return;
+			}
+
+			// 最后一次获取机会（前两步都空说明 RaceMenu 晚装或异常）
+			LongLegSeatedFix::Nio::TryAcquire();
+			if (!LongLegSeatedFix::Nio::Available()) {
+				SKSE::log::info("NiOverride bridge unavailable; spine uses direct node writes (1.1.x behaviour)");
 			}
 
 			// 只允许安装一次：若本消息被重复投递，第二次 write_vfunc 会把 func

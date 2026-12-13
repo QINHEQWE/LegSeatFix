@@ -53,7 +53,7 @@ The character keeps the preset's proportions while standing, and at full compens
 Lowering the pelvis can pull the torso into tables. Two independent corrections are available in addition to the leg compensation:
 
 - **Lean** (`bSpinePitch`, default on, 4.0°): rotates `CME Spine` back while seated. It changes no bone length, so the waist keeps its shape.
-- **Lift** (`bSpineLift`, default off): raises `CME Spine` by a percentage (`iSpineLiftPercent`) of the pelvis drop. It restores torso height but stretches the waist, which is why it is off by default.
+- **Lift** (`bSpineLift`, default off): raises `CME Spine` by a percentage (`iSpineLiftPercent`) of the pelvis drop. It restores torso height but stretches the waist, which is why it's off by default.
 
 Both are applied only while seated and are restored on standing. Their baseline is the last standing pose, sampled continuously while standing; if the 3D tree is rebuilt while seated, the upper-body correction pauses until the next sit instead of treating a seated pose as the original. They are exposed in the menu when the SKSE Menu Framework is present.
 
@@ -68,10 +68,10 @@ Both are applied only while seated and are restored on standing. Their baseline 
 
 ### Safety
 
-- **3D rebuild detection**: the plugin tracks the root of the character's 3D tree. For the leg nodes, cached pointers are dropped every poll and re-resolved only in the same tick as the write; if the tree is rebuilt (equipment change, save load, race menu, cell transition), leg state is reset and re-sampled. The spine path looks its node up on every frame it writes, so a same-address rebuild cannot leave it writing through a stale pointer.
-- **Re-sample on rebuild while seated**: leg nodes are re-sampled and re-zeroed if the 3D tree is rebuilt mid-sit. The upper-body correction has no standing baseline for a new tree, so it pauses until the next sit instead of treating a seated pose as the original.
+- **3D rebuild detection**: the plugin checks both 3D root pointers and individual node pointers. Cached node pointers are dropped every poll and re-resolved only in the same tick as the write. A same-address rebuild is therefore detected when the resolved child node changes.
+- **Rebuild while seated**: existing standing leg values are preserved and checked against the new nodes. A matching original or owned compensated value continues normally; an unrecognised value releases the node until the next sit. The upper-body correction pauses until a new standing baseline is available.
 - **Never writes back a leg value it does not own**: on standing, a leg node's original is restored only if the node still holds the compensated value. If something else changed it in the meantime — a preset switch, another bone mod — the node is left alone and the baseline is re-read on the next sit. This is what stops a stale cached value from being written over a freshly loaded preset.
-- **Backs off on leg conflict**: if another plugin writes the same leg node while you are seated, the plugin stops managing that node for the rest of the sit instead of fighting it. A value written by someone else may itself be a compensated one, so adopting it would corrupt the baseline; and overwriting it would leave a stale value to restore later. The baseline is only ever read from the standing pose.
+- **Backs off on a third value**: while seated, a value matching the standing original may be the engine rewriting the node; a value matching our own target belongs to the plugin. Any other value is treated as an external conflict, and that node is released until the next sit. A writer that always uses exactly the standing original cannot be distinguished from the engine reset and may be re-applied.
 - **Spine is shared with animation**: the upper-body lean/lift writes `CME Spine` after the game's Update, so it wins for that frame. Another mod or animation that writes the same node afterwards wins instead; nothing is written to the save. The plugin cannot distinguish an animation write from another mod, so it does not use the leg conflict state machine for the spine.
 - **No save data**: nothing is written to your save. All changes are to runtime node transforms only.
 
@@ -89,7 +89,7 @@ Install with your mod manager. There is no ESP to enable — this plugin has no 
 
 ### Upgrading from 1.0.x
 
-Delete `Data/SKSE/Plugins/LegSeatFix.dll` and `LegSeatFix.ini` before installing 1.1.0. The plugin is now `LongLegSeatedFix.dll`; SKSE would otherwise load both DLLs and both would hook `PlayerCharacter::Update` and write the same nodes. The plugin logs a warning if it finds the old DLL.
+Delete `Data/SKSE/Plugins/LegSeatFix.dll` and `LegSeatFix.ini` before installing 1.1.x. The plugin is now `LongLegSeatedFix.dll`; SKSE would otherwise load both DLLs and both would hook `PlayerCharacter::Update` and write the same nodes. The plugin logs a warning if it finds the old DLL.
 
 ## Building from source
 
@@ -101,6 +101,11 @@ Two rules that decide whether the DLL loads at all:
 2. the CRT must stay static (`/MT`, set in `CMakeLists.txt`)
 
 Full instructions, artifact verification and troubleshooting: **[BUILDING.md](BUILDING.md)**.
+
+One Address Library build can normally run on several game versions, but it still
+needs a smoke test on each runtime because vtable slots and actor layouts can change.
+The test matrix and matching SKSE builds are documented in
+**[COMPATIBILITY.md](COMPATIBILITY.md)**.
 
 ## Configuration
 
@@ -174,11 +179,13 @@ Override with `sLanguage` in the ini, or with the language dropdown inside the m
 
 **Compatible with Mu Joint Fix.** Mu Joint Fix ships with `FurnitureDisable = true`, meaning it deliberately stands down while the actor uses furniture — exactly the window this plugin covers. It also operates on its own `MJF`-prefixed virtual node copies rather than the original `CME` nodes.
 
-**Compatible with Heels Fix.** It acts on the `NPC` root; this plugin acts on `CME` leg nodes.
+**Compatible with Heels Fix.** It acts on the `NPC` root; this plugin acts on `CME` leg nodes. With RaceMenu installed, the upper-body corrections go through NiOverride (own key `LongLegSeatedFix`) and compose with every other NiOverride writer — Heels Fix's seated lean keeps working, and this plugin's lean/lift stack on top of it instead of overwriting it.
 
 **Compatible with camera, animation, and physics plugins.** These do not write to the leg node translations.
 
-**Upper-body correction and other spine writers.** The lean/lift writes `CME Spine` after the game's Update. SKSE vfunc hooks chain: the plugin that installs last runs its post-Update write last. Place LegSeatFix after other mods that write `CME Spine` in the load order so its correction is the last writer. If the lean flickers or disappears, another mod is writing after it — move this plugin later or set `bSpinePitch = 0`. No save data is written; the plugin re-samples the standing pose each frame, so it follows the skeleton rather than pinning a fixed value.
+**Upper-body correction and other spine writers.** With RaceMenu installed, the lean/lift is written as NiOverride transform overrides, the same composition layer RaceMenu presets and Heels Fix use: position overrides add across keys, rotation overrides multiply, and NiOverride re-applies the composed result on its own — no per-frame writes, no load-order dependence. Without RaceMenu the plugin falls back to direct node writes after the game's Update; in that mode another mod writing `CME Spine` directly still conflicts (last write wins), and `bSpinePitch = 0` is the only remedy.
+
+**Transform overrides and save games.** NiOverride persists transform overrides in the save. If you save while seated and load that save while standing, the plugin removes its spine overrides automatically on entering the game (logged as `spine overrides purged from NiOverride`).
 
 **One theoretical conflict**: another plugin that hooks `PlayerCharacter::Update` vtable slot `0x0AD` using a raw pointer overwrite (rather than the standard chained `write_vfunc`) would displace this plugin's hook. Standard CommonLibSSE-NG hooks chain correctly.
 
@@ -186,8 +193,8 @@ Override with `sLanguage` in the ini, or with the language dropdown inside the m
 
 - **Player only.** NPCs are not processed. NPC bodies are typically assigned through BodySlide XML presets, which contain mesh morph sliders rather than bone transforms — the problem this plugin corrects generally does not exist on NPCs.
 - **Node list is fixed** to the five `CME` leg nodes listed above. A preset that stores its leg offset on a different node would not be corrected.
-- **Upper-body correction pauses after a mid-sit 3D rebuild.** It needs a standing baseline; after a rebuild while seated, it resumes on the next sit.
-- **Tested on Skyrim AE 1.6.1170 only.** The build uses Address Library, so it should load on other runtimes, but those have not been verified.
+- **Upper-body correction pauses after a mid-sit 3D rebuild** on the fallback (no-RaceMenu) path only. The NiOverride path survives rebuilds, because the overrides are keyed by form ID and NiOverride replays them onto the rebuilt skeleton.
+- **Verified on Skyrim AE 1.6.1170 only so far.** The build uses Address Library, so it can load on other runtimes, but each one still needs the compatibility smoke test.
 
 ## Credits
 
