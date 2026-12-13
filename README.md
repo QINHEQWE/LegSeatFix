@@ -52,7 +52,7 @@ The character keeps the preset's proportions while standing, and at full compens
 
 Lowering the pelvis can pull the torso into tables. Two independent corrections are available in addition to the leg compensation:
 
-- **Lean** (`bSpinePitch`, default on, 4.0°): rotates `CME Spine` back while seated. It changes no bone length, so the waist keeps its shape.
+- **Lean** (`bSpinePitch`, default on, 4.0°): rotates `CME Spine` back while seated. It changes no bone length, so the waist keeps its shape. By default it applies only on seats where the upper body can meet a table or counter — tavern benches (runtime `BenchTypeAll` keyword from Sonders Keyword Distribution, or `bench` in the model path as fallback) and bar stools (`isBarStool`). Plain chairs, work stations, the sharpening wheel, carts, beds, kneeling spots and riding keep their own pose — a back-lean there fights the pose, and with no high heels equipped there is nothing (Heels Fix) to mask it. Two comma-separated model-path fragment lists (`sSpinePitchAllow` / `sSpinePitchExclude`) refine this per furniture without rebuilding.
 - **Lift** (`bSpineLift`, default off): raises `CME Spine` by a percentage (`iSpineLiftPercent`) of the pelvis drop. It restores torso height but stretches the waist, which is why it's off by default.
 
 Both are applied only while seated and are restored on standing. Their baseline is the last standing pose, sampled continuously while standing; if the 3D tree is rebuilt while seated, the upper-body correction pauses until the next sit instead of treating a seated pose as the original. They are exposed in the menu when the SKSE Menu Framework is present.
@@ -80,7 +80,8 @@ Both are applied only while seated and are restored on standing. Their baseline 
 - Skyrim Special Edition or Anniversary Edition
 - [SKSE64](https://skse.silverlock.org/)
 - [Address Library for SKSE Plugins](https://www.nexusmods.com/skyrimspecialedition/mods/32444)
-- [RaceMenu](https://www.nexusmods.com/skyrimspecialedition/mods/19080) — **not** a code dependency: the plugin never calls RaceMenu and never reads `.jslot` files. It is listed because the offsets it corrects come from RaceMenu body presets. Presets from ECE, or bones edited by hand, are corrected the same way.
+- [RaceMenu](https://www.nexusmods.com/skyrimspecialedition/mods/19080) — **not** a code dependency: the plugin never calls RaceMenu and never reads `.jslot` files. It is listed because the offsets it corrects come from RaceMenu body presets. Presets from ECE, or bones edited by hand, are corrected the same way. When RaceMenu is present, the upper-body corrections go through NiOverride and compose with other writers (Heels Fix etc.).
+- Sonders Keyword Distribution (KID) — optional: tags benches with the runtime `BenchTypeAll` keyword. Without it, bench detection falls back to the model file name.
 - A skeleton that includes the `CME` nodes — XPMSSE ships them (135, in both the third-person and `_1stperson` skeletons). CBBE 3BA is **not** a skeleton: it is a body mesh that lists XPMSSE v4.61+ as a hard requirement. Install XPMSSE; 3BA is optional on top of it.
 
 ## Installation
@@ -131,6 +132,11 @@ bSpineLift = 0
 iSpineLiftPercent = 0
 ; lean the torso back while seated (no bone length change)
 bSpinePitch = 1
+; 1 = lean only on plain seat furniture; other poses (and riding) are excluded
+bSpinePitchSeatsOnly = 1
+; comma-separated model-path (NIF name) fragments, no rebuild needed
+sSpinePitchAllow =
+sSpinePitchExclude =
 fSpinePitchDegrees = 4.0
 
 ; auto = follow Windows language; or en/zhs/zht/ja/ko/de/fr/it/es/pl/ru/ptbr/pt/hu/tr/uk/ar

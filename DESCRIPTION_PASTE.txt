@@ -43,6 +43,14 @@ XPMSSE itself.
 RaceMenu is where these presets come from, but the plugin never calls it and
 never reads preset files, so ECE presets are corrected the same way.
 
+Optional, each with a fallback:
+- RaceMenu - upper-body corrections compose through NiOverride with other
+  writers (Heels Fix and friends). Without it they fall back to direct writes.
+- Sonders Keyword Distribution (KID) - tags benches with the runtime
+  BenchTypeAll keyword. Without it, bench detection falls back to the model
+  file name.
+- SKSE Menu Framework - adds the in-game controls page.
+
 WORKS ALONGSIDE
 
 Mu Joint Fix - it backs off on furniture, this fills exactly that gap.
@@ -50,15 +58,19 @@ Heels Fix - different layer, it moves the root through HH_OFFSET.
 Furniture User Size Fix - actor scale, not bones.
 OAR animation packs - unrelated.
 
-The upper-body correction writes CME Spine after the game update. If another
-mod writes that node later in the frame, the last writer wins; place this
-plugin after other spine-writing mods in the load order, or disable the lean
-if it flickers. Nothing is saved.
+With RaceMenu installed the upper-body lean/lift is written as NiOverride
+transform overrides, the same composition layer RaceMenu presets and Heels
+Fix use - both corrections stack instead of overwriting each other, with no
+load-order requirement. If you save while seated, the plugin clears its own
+NiOverride data automatically when that save is loaded.
 
 SCOPE
 
 Any furniture the game counts as sitting: chairs, benches, thrones, and also
 anvils, grindstones and enchanting tables. Beds use a separate sleep state.
+The torso lean is scoped further: it only applies on seats where the upper
+body can meet a table or counter - tavern benches and bar stools. Other poses
+(work stations, the grindstone, carts, riding) keep their own lean.
 
 LIMITS
 
