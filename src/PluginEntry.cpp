@@ -29,19 +29,28 @@ extern "C" DLLEXPORT bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_s
 	// 等 skee64（RaceMenu）就绪后取 INiTransformInterface。
 	// 两个入口互为兜底：本插件的 kPostLoad 可能先于 skee64 触发（此时交换无人应答），
 	// 收到 skee64 自己的 kPostLoad 时再试一次必然能拿到。
-	if (!messaging->RegisterListener("skee64", [](SKSE::MessagingInterface::Message* a_msg) {
-			if (a_msg->type == SKSE::MessagingInterface::kPostLoad) {
-				LongLegSeatedFix::Nio::TryAcquire();
-			}
-		})) {
-		SKSE::log::warn("failed to register skee64 listener; spine bridge may start late");
-	}
-
+	// 针对 skee64 的监听在下面的 kPostLoad 分支里注册——SKSE 要求注册时对方插件
+	// 已登记；在 Load 期注册会失败（CommonLib 会打一条 E 级日志），所以不能放这里。
 	if (!messaging->RegisterListener(
 		[](SKSE::MessagingInterface::Message* a_msg) {
 			// RaceMenu 比我们先完成初始化时，接口交换在这里就能拿到
 			if (a_msg->type == SKSE::MessagingInterface::kPostLoad) {
 				LongLegSeatedFix::Nio::TryAcquire();
+
+				// skee64 可能在全部 kPostLoad 下发完之后才轮到——挂一个针对它的监听。
+				// 此处所有插件已加载完毕，注册必然成功；static 保证只注册一次
+				// （每个插件的 kPostLoad 都会进这个分支）。
+				static const bool s_skeeListener = []() {
+					if (auto* m = SKSE::GetMessagingInterface()) {
+						return m->RegisterListener("skee64", [](SKSE::MessagingInterface::Message* a_skeeMsg) {
+							if (a_skeeMsg->type == SKSE::MessagingInterface::kPostLoad) {
+								LongLegSeatedFix::Nio::TryAcquire();
+							}
+						});
+					}
+					return false;
+				}();
+				(void)s_skeeListener;
 			}
 
 			// NiOverride 把变换覆盖写进存档：坐着存档、站着读档会在骨架上留下
