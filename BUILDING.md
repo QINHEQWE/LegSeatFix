@@ -166,7 +166,7 @@ The log is truncated on every launch — read it before restarting the game.
 
 | Line | Meaning |
 |---|---|
-| `LongLegSeatedFix 1.1.1 loaded` | plugin loaded |
+| `LongLegSeatedFix 1.2.0 loaded` | plugin loaded |
 | `config: ... compensation=0.65 rules=10` | ini parsed |
 | `config file not found: ...` | using built-in defaults; check the path |
 | `legacy LegSeatFix.dll is still present` | remove the old 1.0.x DLL |

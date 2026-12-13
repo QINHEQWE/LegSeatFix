@@ -57,7 +57,7 @@ skeleton and furniture unless the test is specifically about changing them.
 For every runtime, check all of these:
 
 1. Launch through `skse64_loader.exe`, not the game executable directly.
-2. The log contains `LongLegSeatedFix 1.1.1 loaded`.
+2. The log contains `LongLegSeatedFix 1.2.0 loaded`.
 3. The log contains `hooked PlayerCharacter::Update vfunc 0xAD`.
 4. Sit in third person; the character no longer hovers.
 5. Stand; the standing leg proportions are restored.
