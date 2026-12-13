@@ -15,7 +15,7 @@ if(DEFINED ENV{VCPKG_ROOT} AND NOT DEFINED CMAKE_TOOLCHAIN_FILE)
     endif()
 endif()
 
-project(LongLegSeatedFix VERSION 1.2.0 LANGUAGES CXX)
+project(LongLegSeatedFix VERSION 1.2.5 LANGUAGES CXX)
 
 option(BUILD_PLUGIN_TESTS "Build host-side tuning and state-logic tests (no SKSE runtime needed)" ON)
 

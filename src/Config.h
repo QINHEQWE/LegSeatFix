@@ -103,6 +103,33 @@ namespace LongLegSeatedFix
 			spineLift  = GetPrivateProfileIntW(L"General", L"bSpineLift", 0, p) != 0;
 			spinePitch = GetPrivateProfileIntW(L"General", L"bSpinePitch", 1, p) != 0;
 
+			// 后仰只作用于"上身可能接触桌面/台面"的座椅：酒馆长椅与吧台凳。
+			// 普通椅子、工作台、磨刀石、板车、床、跪姿、骑乘等由自身姿势负责。
+			// 1 = 白名单模式（默认）；0 = 旧行为（所有坐姿家具都后仰）。
+			// 兼容 1.2.1 的旧键 bSpinePitchChairsOnly（未配置新键时读取它）。
+			{
+				const int seatsOnly = GetPrivateProfileIntW(L"General", L"bSpinePitchSeatsOnly", -1, p);
+				if (seatsOnly >= 0) {
+					spinePitchSeatsOnly = seatsOnly != 0;
+				} else {
+					spinePitchSeatsOnly = GetPrivateProfileIntW(L"General", L"bSpinePitchChairsOnly", 1, p) != 0;
+				}
+			}
+
+			// 免重建微调名单（逗号分隔的模型路径片段，即 NIF 文件名，不区分大小写）：
+			//   sSpinePitchAllow   强制允许（优先于白名单规则）
+			//   sSpinePitchExclude 额外强制排除
+			{
+				wchar_t allowBuf[512]{};
+				GetPrivateProfileStringW(L"General", L"sSpinePitchAllow", L"", allowBuf, static_cast<DWORD>(std::size(allowBuf)), p);
+				spinePitchAllow = WideToUtf8(allowBuf);
+				TrimInPlace(spinePitchAllow);
+				wchar_t excludeBuf[512]{};
+				GetPrivateProfileStringW(L"General", L"sSpinePitchExclude", L"", excludeBuf, static_cast<DWORD>(std::size(excludeBuf)), p);
+				spinePitchExclude = WideToUtf8(excludeBuf);
+				TrimInPlace(spinePitchExclude);
+			}
+
 			// 骨盆下降量有多少比例改由上半身承担（0 = 完全不抬，100 = 全抬）
 			spineLiftPercent = std::clamp(static_cast<int>(GetPrivateProfileIntW(L"General", L"iSpineLiftPercent", 0, p)), 0, 100);
 
@@ -141,10 +168,10 @@ namespace LongLegSeatedFix
 			}
 
 			SKSE::log::info(
-				"config: path={} enabled={} diagnosticOnly={} riding={} checkInterval={}ms reapplyInterval={}ms minOffset={:.3f} compensation={:.2f} lower={} lift={}({}%) pitch={}({:.1f}deg) rules={}",
+				"config: path={} enabled={} diagnosticOnly={} riding={} checkInterval={}ms reapplyInterval={}ms minOffset={:.3f} compensation={:.2f} lower={} lift={}({}%) pitch={}({:.1f}deg) pitchSeatsOnly={} allow=[{}] exclude=[{}] rules={}",
 				iniPath, enabled.load(), diagnosticOnly.load(), applyWhileRiding.load(), checkIntervalMs.load(), reapplyIntervalMs.load(),
 				minOffset.load(), compensation.load(), compensateLowerBody.load(), spineLift.load(), spineLiftPercent.load(),
-				spinePitch.load(), spinePitchDegrees.load(), rules.size());
+				spinePitch.load(), spinePitchDegrees.load(), spinePitchSeatsOnly.load(), spinePitchAllow, spinePitchExclude, rules.size());
 		}
 
 		[[nodiscard]] const std::string& GetIniPath() const noexcept { return iniPath; }
@@ -157,6 +184,9 @@ namespace LongLegSeatedFix
 		std::atomic<bool>		  compensateLowerBody{ true };	// 腿骨（CME Body / Calf / Thigh）
 		std::atomic<bool>		  spineLift{ false };			// 上半身抬升（会拉长腰）
 		std::atomic<bool>		  spinePitch{ true };			// 上半身后仰（不改变骨骼长度）
+		std::atomic<bool>		  spinePitchSeatsOnly{ true };	// 后仰仅限普通座椅类家具（白名单模式）
+		std::string				  spinePitchAllow{};			// 强制允许后仰的模型路径片段名单（逗号分隔）
+		std::string				  spinePitchExclude{};			// 额外强制排除的模型路径片段名单（逗号分隔）
 		std::atomic<int>		  spineLiftPercent{ 0 };		// 骨盆下降量里由上半身承担的比例
 		std::atomic<float>		  spinePitchDegrees{ 4.0f };	// 正数后仰，负数前倾
 		std::atomic<std::int64_t> checkIntervalMs{ 150 };

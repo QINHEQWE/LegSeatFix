@@ -2,6 +2,9 @@
 #include "Config.h"
 #include "Main.h"
 #include "RaceMenuBridge.h"
+
+#include <RE/RTTI.h>
+#include <RE/T/TESObjectACTI.h>
 #include "StateLogic.h"
 
 namespace LongLegSeatedFix
@@ -260,6 +263,152 @@ namespace LongLegSeatedFix
 			MarkDuplicates();
 		}
 
+		// ---- 家具分类：后仰是否适用（bSpinePitchSeatsOnly，白名单式） ----
+		// 白名单只收两种：酒馆长凳（运行时关键字 BenchTypeAll——由 Sonders
+		// Keyword Distribution 在加载期按 EditorID 注入——或模型路径含 "bench"
+		// 兜底，workbench 除外）与吧台凳（isBarStool 关键字）。其余一律不接管
+		// ——普通椅子、工作台、倚靠、磨刀石、板车、床、跪姿、骑乘，姿势各有归属。
+		// 注意：Editor ID 在运行时为空（Skyrim 不加载），所以本插件只能查
+		// 关键字与模型路径（NIF 文件名，如 Furniture\FarmTableBench01.nif）。
+		// ini 名单（逗号分隔的模型路径子串，不区分大小写）做免重建微调。
+		bool g_pitchAllowedThisSit = true;
+		bool g_sitFurnitureClassified = false;
+
+		constexpr const char* kPitchDenyKeywords[]{
+			// 工作台 / 倚靠（Heels Fix A_Lean / A_Kneel 集合）
+			"isEnchanting", "isAlchemy", "isBlacksmithAnvil", "isBlacksmithWorkbench", "isBlacksmithForge",
+			"isLeanTable", "isWritingTable", "isGrainMill", "isCraftingOven", "isPullChain", "isSmelter",
+			"isTanning", "isKneelingChisel", "isKneeling", "isPickaxeFloor", "isPickaxeTable", "isPickaxeWall",
+			"isHammerTable", "isHammerWall", "isStandingChisel", "isWalkThroughWall", "CraftingCookpot",
+			"FurnitureCounterLeanMarker", "FurnitureResourceObjectSawmill", "BucketFill", "ActivatorLever",
+			"FurnitureWoodChoppingBlock",
+			// 坐姿但非直立座椅：磨刀石、板车、盘坐/躺/倚坐等
+			"CraftingSmithingSharpeningWheel", "isCartTravelPlayer", "isSitCrossLegged", "isLayDown",
+			"isSitLedge", "isGreybeardMeditate", "isIdlePrayCrouched"
+		};
+
+		char CharLower(char c)
+		{
+			return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
+		}
+
+		// 不区分大小写的子串查找
+		bool ContainsIgnoreCase(std::string_view a_haystack, std::string_view a_needle)
+		{
+			if (a_needle.empty() || a_haystack.size() < a_needle.size()) {
+				return false;
+			}
+			for (std::size_t pos = 0; pos + a_needle.size() <= a_haystack.size(); ++pos) {
+				bool match = true;
+				for (std::size_t i = 0; i < a_needle.size(); ++i) {
+					if (CharLower(a_haystack[pos + i]) != CharLower(a_needle[i])) {
+						match = false;
+						break;
+					}
+				}
+				if (match) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		// 名单："a, b,c" → 任一条目是模型路径的子串即命中（不区分大小写）
+		bool ModelPathInList(std::string_view a_list, std::string_view a_model)
+		{
+			if (a_list.empty() || a_model.empty()) {
+				return false;
+			}
+			std::size_t pos = 0;
+			while (pos <= a_list.size()) {
+				const auto comma = a_list.find(',', pos);
+				auto entry = a_list.substr(pos, comma == std::string_view::npos ? std::string_view::npos : comma - pos);
+				while (!entry.empty() && (entry.front() == ' ' || entry.front() == '\t')) {
+					entry.remove_prefix(1);
+				}
+				while (!entry.empty() && (entry.back() == ' ' || entry.back() == '\t')) {
+					entry.remove_suffix(1);
+				}
+				if (!entry.empty() && ContainsIgnoreCase(a_model, entry)) {
+					return true;
+				}
+				if (comma == std::string_view::npos) {
+					break;
+				}
+				pos = comma + 1;
+			}
+			return false;
+		}
+
+		// 每次坐下分类一次：家具引用建立后锁定结论；建立前保持默认放行、
+		// 下一帧再试（坐下动画窗口，最多影响开场一两帧）。
+		void UpdateSitFurnitureClassification(RE::PlayerCharacter* a_player, bool a_sitting, const Config& a_cfg)
+		{
+			if (!a_sitting) {
+				g_sitFurnitureClassified = false;
+				g_pitchAllowedThisSit = true;
+				return;
+			}
+			if (g_sitFurnitureClassified || !a_cfg.spinePitchSeatsOnly.load()) {
+				return;
+			}
+			// 骑乘：没有家具引用，不属于任何座椅，直接排除
+			if (a_player->IsOnMount()) {
+				g_sitFurnitureClassified = true;
+				g_pitchAllowedThisSit = false;
+				SKSE::log::info("riding: spine pitch does not apply");
+				return;
+			}
+			auto furnitureRef = a_player->GetOccupiedFurniture().get();
+			if (!furnitureRef) {
+				return;	// 家具引用尚未建立，保持默认放行，下一帧再试
+			}
+			g_sitFurnitureClassified = true;
+			auto* acti = skyrim_cast<RE::TESObjectACTI*>(furnitureRef->GetBaseObject());
+			const char* modelPtr = (acti && acti->GetModel()) ? acti->GetModel() : "";
+			const std::string_view model{ modelPtr };
+
+			const char* why = "not a bench/barstool";
+			bool allowed = false;
+			if (ModelPathInList(a_cfg.spinePitchAllow, model)) {
+				allowed = true;
+				why = nullptr;
+			} else {
+				bool denyKeyword = false;
+				if (acti) {
+					for (const auto* keyword : kPitchDenyKeywords) {
+						if (acti->HasKeywordString(keyword)) {
+							why = keyword;
+							denyKeyword = true;
+							break;
+						}
+					}
+				}
+				if (!denyKeyword) {
+					const bool isBarStool = acti && acti->HasKeywordString("isBarStool");
+					// 长凳双通道：KID（Sonders Keyword Distribution）在加载期按 EditorID
+					// 通配符注入的 BenchTypeAll 关键字优先（覆盖 CommonBench/NobleBench 等），
+					// 模型名含 bench 兜底（覆盖 KID 未分配到的，如 FarmTableBench01）。
+					const bool isBenchByKeyword = acti && acti->HasKeywordString("BenchTypeAll");
+					const bool isBenchByModel = ContainsIgnoreCase(model, "bench") && !ContainsIgnoreCase(model, "workbench");
+					if (isBarStool || isBenchByKeyword || isBenchByModel) {
+						allowed = true;
+						why = nullptr;
+					}
+				}
+				if (allowed && ModelPathInList(a_cfg.spinePitchExclude, model)) {
+					allowed = false;
+					why = "exclude list";
+				}
+			}
+			g_pitchAllowedThisSit = allowed;
+			if (allowed) {
+				SKSE::log::debug("sit furniture (model={}) allows spine pitch", model);
+			} else {
+				SKSE::log::info("sit furniture (model={}) gets no spine pitch ({}); add a model-path fragment to sSpinePitchAllow to include it", model, why);
+			}
+		}
+
 		// 补偿目标与角度数学在 Tuning.h（纯函数，可宿主测试）。
 		// 绕 X 轴俯仰。正数在本地坐标系里让上半身向后倒，负数是前倾。
 		RE::NiMatrix3 PitchMatrix(float a_degrees)
@@ -349,7 +498,8 @@ namespace LongLegSeatedFix
 				}
 
 				if (a_cfg.enabled.load() && a_cfg.spinePitch.load() && !a_cfg.diagnosticOnly.load() &&
-					std::abs(a_cfg.spinePitchDegrees.load()) >= Tuning::kMinPitchDegrees) {
+					std::abs(a_cfg.spinePitchDegrees.load()) >= Tuning::kMinPitchDegrees &&
+					(g_pitchAllowedThisSit || !a_cfg.spinePitchSeatsOnly.load())) {
 					node->local.rotate = s_original[i] * PitchMatrix(a_cfg.spinePitchDegrees.load());
 					s_applied[i] = true;
 				} else if (s_applied[i]) {
@@ -516,7 +666,8 @@ namespace LongLegSeatedFix
 				const bool requestLift = enabled && a_sitting && a_cfg.compensateLowerBody.load() &&
 					a_cfg.spineLift.load() && std::abs(lift) > a_cfg.minOffset.load();
 				const bool requestPitch = enabled && a_sitting && a_cfg.spinePitch.load() &&
-					std::abs(pitch) >= Tuning::kMinPitchDegrees;
+					std::abs(pitch) >= Tuning::kMinPitchDegrees &&
+					(g_pitchAllowedThisSit || !a_cfg.spinePitchSeatsOnly.load());
 				const bool wantLift = requestLift && !diag;
 				const bool wantPitch = requestPitch && !diag;
 
@@ -761,6 +912,9 @@ namespace LongLegSeatedFix
 					st.diagLogged = false;
 				}
 			}
+
+			// 后仰家具门控：工作台/倚靠类家具不接管后仰（见 UpdateSitFurnitureClassification）
+			UpdateSitFurnitureClassification(a_player, sittingNow, cfg);
 
 			// 后仰与抬升：NiOverride 通道可用时走合成层（只在状态切换时写，
 			// 与 Heels Fix 等其他写手自动叠加）；否则退回每帧直写的老路径。
