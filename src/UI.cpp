@@ -364,7 +364,29 @@ namespace LongLegSeatedFix
 			}
 			Sep();
 
-			// ===== 上半身：抬升与后仰 =====
+			// ===== 上半身：后仰与抬升 =====
+			// 后仰放前面：它是常用项；抬升不常用且依附下半身补偿。
+			// 后仰不依赖下半身补偿：它改的是倾角，骨盆不下降时也能单独使用。
+			// 默认只对"上身可接触桌面"的座位生效（酒馆长凳、吧台凳），站姿还原。
+			bool spinePitchOn = cfg.spinePitch.load();
+			if (g_api.Checkbox && g_api.Checkbox(I18n::Or(t.spinePitch, en.spinePitch), &spinePitchOn)) {
+				cfg.spinePitch = spinePitchOn;
+				SaveConfig();
+				RequestReapply();
+			}
+			TxtDim(I18n::Or(t.spinePitchHint, en.spinePitchHint));
+
+			if (spinePitchOn && g_api.SliderFloat) {
+				// 滑块没有独立标签字段，直接显示当前角度值即可（ImGui 的 format 已显示数值）
+				float pitch = cfg.spinePitchDegrees.load();
+				if (g_api.SliderFloat("##spinepitch", &pitch, -kMaxSpinePitch, kMaxSpinePitch, "%.1f", 0)) {
+					cfg.spinePitchDegrees = pitch;
+					MarkIniDirty();
+					RequestReapply();
+				}
+				FlushAfterSliderEdit();
+			}
+
 			// 抬升量 = 骨盆下降量 × 比例，没有下半身补偿就没有"下降量"，所以它依附于下半身。
 			if (lowerBody) {
 				bool spineLiftOn = cfg.spineLift.load();
@@ -390,27 +412,6 @@ namespace LongLegSeatedFix
 			} else {
 				// 下半身关着时直接说明依赖关系，而不是把复选框摆在那里点了没反应
 				TxtDim(I18n::Or(t.upperBodyNeedsLower, en.upperBodyNeedsLower));
-			}
-
-			// 后仰不依赖下半身补偿：它改的是倾角，骨盆不下降时也能单独使用。
-			// （注意：只在坐姿生效，站着会还原——这是 ApplySpinePitchStandalone 里显式判断的。）
-			bool spinePitchOn = cfg.spinePitch.load();
-			if (g_api.Checkbox && g_api.Checkbox(I18n::Or(t.spinePitch, en.spinePitch), &spinePitchOn)) {
-				cfg.spinePitch = spinePitchOn;
-				SaveConfig();
-				RequestReapply();
-			}
-			TxtDim(I18n::Or(t.spinePitchHint, en.spinePitchHint));
-
-			if (spinePitchOn && g_api.SliderFloat) {
-				// 滑块没有独立标签字段，直接显示当前角度值即可（ImGui 的 format 已显示数值）
-				float pitch = cfg.spinePitchDegrees.load();
-				if (g_api.SliderFloat("##spinepitch", &pitch, -kMaxSpinePitch, kMaxSpinePitch, "%.1f", 0)) {
-					cfg.spinePitchDegrees = pitch;
-					MarkIniDirty();
-					RequestReapply();
-				}
-				FlushAfterSliderEdit();
 			}
 			Sep();
 

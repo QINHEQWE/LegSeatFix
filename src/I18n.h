@@ -225,7 +225,7 @@ namespace LongLegSeatedFix::I18n
 			"Lift amount",
 			"How much of the pelvis drop the torso takes back.",
 			"Upper body lean",
-			"Tilting back covers the rest of the height gap with less waist stretch.",
+			"Tilting back only takes effect on seats facing a table or counter (tavern benches, bar stools).",
 			"Upper body lift needs lower body compensation."
 		};
 
@@ -250,7 +250,7 @@ namespace LongLegSeatedFix::I18n
 			"抬升比例",
 			"骨盆下降量里由上半身承担多少。",
 			"上半身后仰",
-			"后仰可以用倾角补回高度差，腰的拉伸更小。",
+			"后仰只对朝向桌/台面的座位生效（酒馆长凳、吧台凳）。",
 			"上半身抬升需要先开启下半身补偿。"
 		};
 
@@ -275,7 +275,7 @@ namespace LongLegSeatedFix::I18n
 			"抬升比例",
 			"骨盆下降量裡由上半身承擔多少。",
 			"上半身後仰",
-			"後仰可以用傾角補回高度差，腰的拉伸更小。",
+			"後仰只對朝向桌/檯面的座位生效（酒館長凳、吧台凳）。",
 			"上半身抬升需要先開啟下半身補償。"
 		};
 
