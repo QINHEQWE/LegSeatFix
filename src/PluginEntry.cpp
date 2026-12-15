@@ -112,5 +112,5 @@ SKSEPluginInfo(
 	.SupportEmail = ""sv,
 	.StructCompatibility = SKSE::StructCompatibility::Independent,
 	.RuntimeCompatibility = SKSE::VersionIndependence::AddressLibrary,
-	.MinimumSKSEVersion = 0
+	.MinimumSKSEVersion = REL::Version{ 2, 0, 0 }
 )
