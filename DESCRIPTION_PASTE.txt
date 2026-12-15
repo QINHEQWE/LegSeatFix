@@ -82,8 +82,10 @@ The upper-body correction needs a standing baseline. If the 3D tree is
 rebuilt while you are seated (equipment change, load, cell transition), it
 pauses until the next sit.
 
-Verified on Skyrim AE 1.6.1170. The build uses Address Library, so it should
-load on other 1.5.97 / 1.6.x runtimes, but those have not been tested.
+Version 1.2.7 loaded and installed its hook on Skyrim SE 1.5.97 (SKSE 2.0.20),
+AE 1.6.1170 (SKSE 2.2.8) and AE 1.7.104 (SKSE 2.3.1); in-game sit/stand
+behaviour has been checked on 1.6.1170. On 1.5.97 with downgraded data
+(masters on header 1.71) BEES / Backported ESL Support is also required.
 
 SOURCE AND LICENSE
 

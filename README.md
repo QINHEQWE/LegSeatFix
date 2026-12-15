@@ -200,7 +200,7 @@ Override with `sLanguage` in the ini, or with the language dropdown inside the m
 - **Player only.** NPCs are not processed. NPC bodies are typically assigned through BodySlide XML presets, which contain mesh morph sliders rather than bone transforms — the problem this plugin corrects generally does not exist on NPCs.
 - **Node list is fixed** to the five `CME` leg nodes listed above. A preset that stores its leg offset on a different node would not be corrected.
 - **Upper-body correction pauses after a mid-sit 3D rebuild** on the fallback (no-RaceMenu) path only. The NiOverride path survives rebuilds, because the overrides are keyed by form ID and NiOverride replays them onto the rebuilt skeleton.
-- **Verified on Skyrim AE 1.6.1170 only so far.** The build uses Address Library, so it can load on other runtimes, but each one still needs the compatibility smoke test.
+- **Runtime coverage.** Version 1.2.7 passed a load / hook-installation smoke test on Skyrim SE 1.5.97 (SKSE 2.0.20), Skyrim AE 1.6.1170 (SKSE 2.2.8) and Skyrim AE 1.7.104 (SKSE 2.3.1) on 2026-12-15; see [COMPATIBILITY.md](COMPATIBILITY.md). In-game sit/stand behaviour has been verified on 1.6.1170 only so far.
 
 ## Credits
 

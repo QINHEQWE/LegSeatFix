@@ -20,15 +20,53 @@ startup and sit/stand smoke test.
 |---|---:|---:|---|
 | 1.5.97 | Steam | 2.0.20 | 1.5.97 database |
 | 1.6.640 | Steam | 2.2.3 | v7 or newer all-in-one |
-| 1.6.1170 | Steam | 2.2.6 | v10 or newer all-in-one |
+| 1.6.1170 | Steam | 2.2.8 | v10 or newer all-in-one |
 | 1.6.1179 | GOG | 2.2.6 GOG build | v11 or newer all-in-one |
 | 1.7.104 | Steam | 2.3.1 | v13 all-in-one |
 
 Do not mix a Steam SKSE package with a GOG executable, or the reverse. The
 numbers in the executable must match the numbers in the SKSE package exactly.
 
-The current release has only been verified on Steam 1.6.1170. The other rows are
-support targets, not claims of completed testing.
+## Verified results (version 1.2.7, 2026-12-15)
+
+All three mainstream runtimes were tested on the same install by swapping the
+runtime files, SKSE package and Address Library binary (one minimal load order:
+`Skyrim.esm`, `Update.esm`; no other mods). Each run reached the main menu,
+`dispatch message (8)` (kDataLoaded) and logged both lines below, with no crash
+log and a clean exit.
+
+| Runtime | SKSE | Address Library | Extra | Result |
+|---|---:|---|---|---|
+| 1.5.97 (exe 34,769,792 B) | 2.0.20 | `version-1-5-97-0.bin` | **BEES 1.3** (`BackportedESLSupport.dll`) | PASS – loaded, hook installed |
+| 1.6.1170 (exe 37,157,144 B) | 2.2.8 | `versionlib-1-6-1170-0.bin` | — | PASS – loaded, hook installed |
+| 1.7.104 (exe 37,910,440 B) | 2.3.1 | `versionlib-1-7-104-0.bin` | — | PASS – loaded, hook installed |
+
+Evidence per runtime (from `skse64.log` and `LongLegSeatedFix.log`):
+
+- `plugin ...\LongLegSeatedFix.dll (00000001 LongLegSeatedFix 01020070) loaded correctly (handle N)`
+- `runtime <1.5.97.0 | 1.6.1170.0 | 1.7.104.0> / installing hooks`
+- `hooked PlayerCharacter::Update vfunc 0xAD`
+- `LongLegSeatedFix 1.2.7 installed (diagnostic=false) nodes=10`
+
+Notes:
+
+- **1.5.97 loader:** SKSE 2.0.20 only loads plugins that export both
+  `SKSEPlugin_Query` and `SKSEPlugin_Load`. 1.2.7 declares the plugin with
+  `SKSEPluginInfo(...)`, which exports `SKSEPlugin_Query` and a
+  `SKSEPlugin_Version` layout that SKSE 2.2.8 / 2.3.1 also accept. Older builds
+  (1.2.6 and earlier) lacked `SKSEPlugin_Query` and were ignored by SKSE 2.0.20
+  with `does not appear to be an SKSE plugin`.
+- **1.5.97 + downgraded data:** if `Data` still carries 1.7.x masters (HEDR 1.71,
+  e.g. a Best-of-Both-Worlds downgrade), 1.5.97 also needs BEES 1.3
+  (`BackportedESLSupport.dll`) or the game crashes before kDataLoaded. This is an
+  environment requirement, independent of this plugin.
+- **Test depth:** the runs above verify loading, kDataLoaded and hook
+  installation at the main menu on a minimal load order (no RaceMenu / skeleton /
+  preset installed, so the RaceMenu bridge is absent and the plugin logs
+  `NiOverride bridge unavailable` / `SKSE Menu Framework not loaded, menu skipped`).
+  Smoke-test items 4–11 below (sitting, standing, furniture, view switching,
+  menu, long play) have been exercised in game on 1.6.1170 only; they still
+  need a manual pass on 1.5.97 and 1.7.104 with a long-leg preset and skeleton.
 
 ## How to create a safe test installation
 
@@ -57,7 +95,7 @@ skeleton and furniture unless the test is specifically about changing them.
 For every runtime, check all of these:
 
 1. Launch through `skse64_loader.exe`, not the game executable directly.
-2. The log contains `LongLegSeatedFix 1.2.0 loaded`.
+2. The log contains `LongLegSeatedFix 1.2.7 loaded`.
 3. The log contains `hooked PlayerCharacter::Update vfunc 0xAD`.
 4. Sit in third person; the character no longer hovers.
 5. Stand; the standing leg proportions are restored.

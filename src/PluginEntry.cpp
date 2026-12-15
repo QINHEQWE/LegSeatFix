@@ -4,7 +4,9 @@
 #include "RaceMenuBridge.h"
 #include "UI.h"
 
-extern "C" DLLEXPORT bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_skse)
+using namespace std::literals;
+
+SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* a_skse)
 {
 	SKSE::Init(a_skse);
 
@@ -38,11 +40,15 @@ extern "C" DLLEXPORT bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_s
 				LongLegSeatedFix::Nio::TryAcquire();
 
 				// skee64 可能在全部 kPostLoad 下发完之后才轮到——挂一个针对它的监听。
-				// 此处所有插件已加载完毕，注册必然成功；static 保证只注册一次
-				// （每个插件的 kPostLoad 都会进这个分支）。
+				// 发送者名字是插件的 SKSE 名 "skee"（不是 DLL 文件名 skee64）；
+				// 未安装 RaceMenu 时没有这个发送者，注册只会失败并打 E 日志，直接跳过。
+				// static 保证只注册一次（每个插件的 kPostLoad 都会进这个分支）。
 				static const bool s_skeeListener = []() {
+					if (!GetModuleHandleA("skee64.dll")) {
+						return false;
+					}
 					if (auto* m = SKSE::GetMessagingInterface()) {
-						return m->RegisterListener("skee64", [](SKSE::MessagingInterface::Message* a_skeeMsg) {
+						return m->RegisterListener("skee", [](SKSE::MessagingInterface::Message* a_skeeMsg) {
 							if (a_skeeMsg->type == SKSE::MessagingInterface::kPostLoad) {
 								LongLegSeatedFix::Nio::TryAcquire();
 							}
@@ -94,17 +100,17 @@ extern "C" DLLEXPORT bool SKSEAPI SKSEPlugin_Load(const SKSE::LoadInterface* a_s
 	return true;
 }
 
-extern "C" DLLEXPORT constinit SKSE::PluginVersionData SKSEPlugin_Version = []() noexcept {
-	SKSE::PluginVersionData v;
-	v.PluginVersion({ LongLegSeatedFix::kVersionMajor, LongLegSeatedFix::kVersionMinor, LongLegSeatedFix::kVersionPatch });
-	v.PluginName("LongLegSeatedFix");
-	v.AuthorName("Jiaye");
-	v.UsesNoStructs();
-	v.UsesAddressLibrary();
-	// 刻意不写 CompatibleVersions：一旦写了，SKSE 就只放行列出的那个运行时
-	// （1.6.640 / GOG 版会直接判定不兼容而拒绝加载），Address Library 也就失去意义。
-	// 不写时 SKSE 交给 Address Library 判断，1.5.97 / 1.6.x 都能加载。
-	// 已实测：1.6.1170。
-	v.MinimumRequiredXSEVersion({ 2, 0, 0 });
-	return v;
-}();
+// SKSE 2.0.20（1.5.97）的加载器只认 SKSEPlugin_Query + SKSEPlugin_Load；
+// 2.2.8 / 2.3.1 才读 SKSEPlugin_Version。SKSEPluginInfo 同时生成
+// SKSEPlugin_Query 与和 SKSE 旧布局逐字节兼容的 SKSEPlugin_Version，
+// 三个运行时共用同一份 DLL。旧的 PluginVersionData 写法缺 SKSEPlugin_Query，
+// 在 1.5.97 上会被 SKSE 当作“不是 SKSE 插件”直接忽略。
+SKSEPluginInfo(
+	.Version = REL::Version{ LongLegSeatedFix::kVersionMajor, LongLegSeatedFix::kVersionMinor, LongLegSeatedFix::kVersionPatch, 0 },
+	.Name = "LongLegSeatedFix"sv,
+	.Author = "Jiaye"sv,
+	.SupportEmail = ""sv,
+	.StructCompatibility = SKSE::StructCompatibility::Independent,
+	.RuntimeCompatibility = SKSE::VersionIndependence::AddressLibrary,
+	.MinimumSKSEVersion = 0
+)
